@@ -247,26 +247,6 @@ function goTo(place) {
   }
 }
 
-$('use-location').addEventListener('click', () => {
-  if (!navigator.geolocation) return showError('This browser cannot share your location.');
-  const btn = $('use-location');
-  btn.disabled = true;
-  btn.textContent = 'Finding you…';
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      btn.disabled = false;
-      btn.textContent = 'Use my location';
-      setStart({ lat: pos.coords.latitude, lon: pos.coords.longitude, label: 'Your current location' });
-    },
-    () => {
-      btn.disabled = false;
-      btn.textContent = 'Use my location';
-      showError('Could not get your location. Check location permission for this site, or type an address.');
-    },
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
-  );
-});
-
 // Address suggestions while typing. Every lookup sends the whole box,
 // waits for a short pause in typing, and ignores answers that arrive after
 // a newer one was asked for.
@@ -275,22 +255,6 @@ const resultsList = $('results');
 let searchTimer = null;
 let searchTurn = 0;
 let suggestions = [];
-let near = null; // rough location, only if the browser already allows it
-
-if (navigator.permissions?.query) {
-  navigator.permissions
-    .query({ name: 'geolocation' })
-    .then((p) => {
-      if (p.state !== 'granted') return;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => { near = { lat: pos.coords.latitude, lon: pos.coords.longitude }; },
-        () => {},
-        { enableHighAccuracy: false, maximumAge: 600000, timeout: 10000 }
-      );
-    })
-    .catch(() => {});
-}
-
 function showSuggestions(items, message) {
   suggestions = items;
   resultsList.innerHTML = '';
@@ -320,7 +284,7 @@ function showSuggestions(items, message) {
 async function lookUp(text) {
   const turn = ++searchTurn;
   try {
-    const { results } = await post('/api/geocode', { text, near });
+    const { results } = await post('/api/geocode', { text });
     if (turn !== searchTurn) return; // a newer search is on its way
     showSuggestions(results, results.length ? '' : 'No matches yet. Keep typing, or add the city.');
   } catch (err) {

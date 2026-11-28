@@ -17,9 +17,8 @@ miles, and when I traveled I had to start over in a place I didn't know.
 
 ## How it works
 
-1. Pick a start: use your current location, or search for a town or
-   landmark and tap the map where you want to start. Drag the pin to
-   fine-tune. (Street-address search turned out to be unreliable, since
+1. Pick a start: search for a town or landmark, then tap the map where
+   you want to start. Drag the pin to fine-tune. (Street-address search turned out to be unreliable, since
    OpenStreetMap is missing many US house numbers, so the pin does the
    precise part.)
 2. Pick a distance. The app asks
@@ -44,6 +43,8 @@ from using up the free routing quota.
 
 ## Privacy
 
+- The app never asks for your location. You choose a start point on the
+  map, and only that point is sent to plan the route.
 - The app stores no locations. Start points go to the server in the body
   of a request, not the URL, so they don't end up in server logs, and
   nothing is saved.
