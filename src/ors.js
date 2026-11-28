@@ -7,6 +7,7 @@
 // closest to the distance asked for.
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
+import { splitState } from './states.js';
 
 // OpenRouteService moved to api.heigit.org in November 2026; the old
 // api.openrouteservice.org address no longer works.
@@ -99,9 +100,27 @@ export async function findLoop({
 }
 
 // Place suggestions as you type (towns, neighborhoods, landmarks, addresses),
-// limited to the US. If the page knows
-// roughly where you are, matches near you come first.
+// limited to the US. If the page knows roughly where you are, matches near
+// you come first.
+//
+// The suggestion service stumbles on a state typed at the end ("Rockville
+// MD" turns up Rockville Meadows, MA). So when the text ends in a state, we
+// also search the place name alone, then put matches in that state first.
 export async function searchAddress({ apiKey, text, near, fetchImpl = fetch }) {
+  const state = splitState(text);
+  const queries = state ? [`${state.place}, ${state.name}`, state.place] : [text];
+  const lists = await Promise.all(queries.map((q) => autocomplete({ apiKey, text: q, near, fetchImpl })));
+
+  const seen = new Set();
+  let results = lists.flat().filter((r) => !seen.has(r.label) && seen.add(r.label));
+  if (state) {
+    const inState = (r) => new RegExp(`,\\s*(${state.code}|${state.name})(,|$)`, 'i').test(r.label);
+    results = [...results.filter(inState), ...results.filter((r) => !inState(r))];
+  }
+  return results.slice(0, 6);
+}
+
+async function autocomplete({ apiKey, text, near, fetchImpl }) {
   const params = new URLSearchParams({ text, 'boundary.country': 'US' });
   if (near) {
     params.set('focus.point.lat', near.lat.toFixed(2)); // about a mile of precision is plenty
@@ -112,7 +131,7 @@ export async function searchAddress({ apiKey, text, near, fetchImpl = fetch }) {
   });
   if (!res.ok) throw await orsError(res);
   const data = await res.json();
-  return (data?.features || []).slice(0, 6).map((f) => ({
+  return (data?.features || []).map((f) => ({
     label: f.properties?.label || 'Unnamed place',
     kind: f.properties?.layer || 'place', // address, street, locality, region...
     lon: f.geometry.coordinates[0],

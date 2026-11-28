@@ -4,6 +4,7 @@ import { findLoop, searchAddress } from '../src/ors.js';
 import { direction, reverseLoop, METERS_PER_MILE } from '../public/lib/geo.js';
 import { toGpx } from '../public/lib/gpx.js';
 import { DEMO_START, fakeFetch } from './helpers.js';
+import { splitState } from '../src/states.js';
 import loopHandler from '../api/loop.js';
 import unlockHandler from '../api/unlock.js';
 
@@ -87,6 +88,32 @@ test('address suggestions search the full text and favor nearby places', async (
   };
   const results = await searchAddress({ apiKey: 'k', text: 'pearl st boulder', near: { lat: 40.0176, lon: -105.2797 }, fetchImpl });
   assert.deepEqual(results, [{ label: 'Pearl St, Boulder, CO', kind: 'street', lon: DEMO_START[0], lat: DEMO_START[1] }]);
+});
+
+test('recognizes a state typed at the end, in any form', () => {
+  for (const t of ['Rockville MD', 'Rockville, MD', 'rockville md ', 'Rockville Maryland', 'Rockville, maryland,']) {
+    assert.deepEqual(splitState(t), { place: t.trim().replace(/[,\s]+$/, '').replace(/[,\s]+(md|maryland)$/i, ''), code: 'MD', name: 'Maryland' }, t);
+  }
+  assert.deepEqual(splitState('Lawrenceville New Jersey'), { place: 'Lawrenceville', code: 'NJ', name: 'New Jersey' });
+  assert.equal(splitState('Rockville'), null);
+  assert.equal(splitState('Pearl St'), null); // "St" is not a state
+  assert.equal(splitState('MD'), null);       // a state alone is not a place
+});
+
+test('a typed state puts places in that state first', async () => {
+  const fetchImpl = async (url) => {
+    const text = new URL(url).searchParams.get('text');
+    const features = text === 'Rockville'
+      ? [
+          { properties: { label: 'Rockville Centre, NY, USA', layer: 'locality' }, geometry: { coordinates: [-73.6, 40.6] } },
+          { properties: { label: 'Rockville, MD, USA', layer: 'locality' }, geometry: { coordinates: [-77.15, 39.08] } },
+        ]
+      : [{ properties: { label: 'Rockville Meadows, Millis, MA, USA', layer: 'neighbourhood' }, geometry: { coordinates: [-71.3, 42.2] } }];
+    return { ok: true, json: async () => ({ features }) };
+  };
+  const results = await searchAddress({ apiKey: 'k', text: 'Rockville MD', fetchImpl });
+  assert.equal(results[0].label, 'Rockville, MD, USA');
+  assert.equal(results.length, 3);
 });
 
 // --- the web endpoints ---
