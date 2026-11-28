@@ -77,6 +77,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .start-demo, .start-chosen { margin: 0; font-size: 0.95rem; }
 .start-chosen::before { content: "● "; color: var(--mint-dark); }
 
+.search input { width: 100%; }
+.results-message { padding: 10px 14px; color: var(--muted); font-size: 0.9rem; }
 .results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .results button {
   width: 100%; text-align: left; font-weight: 400; background: var(--paper);

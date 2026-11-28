@@ -98,15 +98,20 @@ export async function findLoop({
   };
 }
 
-// Address search, limited to the US.
-export async function searchAddress({ apiKey, text, fetchImpl = fetch }) {
-  const params = new URLSearchParams({ text, size: '5', 'boundary.country': 'US' });
-  const res = await fetchImpl(`${ORS}/pelias/v1/search?${params}`, {
+// Address suggestions as you type, limited to the US. If the page knows
+// roughly where you are, matches near you come first.
+export async function searchAddress({ apiKey, text, near, fetchImpl = fetch }) {
+  const params = new URLSearchParams({ text, 'boundary.country': 'US' });
+  if (near) {
+    params.set('focus.point.lat', near.lat.toFixed(2)); // about a mile of precision is plenty
+    params.set('focus.point.lon', near.lon.toFixed(2));
+  }
+  const res = await fetchImpl(`${ORS}/pelias/v1/autocomplete?${params}`, {
     headers: { Authorization: apiKey, Accept: 'application/json' },
   });
   if (!res.ok) throw await orsError(res);
   const data = await res.json();
-  return (data?.features || []).map((f) => ({
+  return (data?.features || []).slice(0, 6).map((f) => ({
     label: f.properties?.label || 'Unnamed place',
     lon: f.geometry.coordinates[0],
     lat: f.geometry.coordinates[1],

@@ -43,11 +43,12 @@
       <span class="label">Start and finish</span>
       <div class="start-real" id="start-real">
         <button type="button" class="secondary" id="use-location">Use my location</button>
-        <form class="row" id="search-form">
-          <input id="search" type="search" placeholder="Or type an address" autocomplete="street-address">
-          <button type="submit" class="secondary">Find</button>
+        <form class="search" id="search-form" role="search">
+          <input id="search" type="search" placeholder="Or start typing an address"
+            autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
+            role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
         </form>
-        <ul class="results" id="results" hidden></ul>
+        <ul class="results" id="results" role="listbox" hidden></ul>
         <p class="start-chosen" id="start-chosen" hidden></p>
       </div>
       <p class="start-demo" id="start-demo">Pearl Street Mall, Boulder, CO</p>

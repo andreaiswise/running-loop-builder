@@ -71,9 +71,13 @@ test('miles conversion sanity check', () => {
 
 // --- address search ---
 
-test('address search returns label and coordinates', async () => {
+test('address suggestions search the full text and favor nearby places', async () => {
   const fetchImpl = async (url) => {
-    assert.ok(url.includes('boundary.country=US'));
+    const q = new URL(url).searchParams;
+    assert.ok(url.includes('/pelias/v1/autocomplete'));
+    assert.equal(q.get('text'), 'pearl st boulder');
+    assert.equal(q.get('boundary.country'), 'US');
+    assert.equal(q.get('focus.point.lat'), '40.02');
     return {
       ok: true,
       json: async () => ({
@@ -81,7 +85,7 @@ test('address search returns label and coordinates', async () => {
       }),
     };
   };
-  const results = await searchAddress({ apiKey: 'k', text: 'pearl st boulder', fetchImpl });
+  const results = await searchAddress({ apiKey: 'k', text: 'pearl st boulder', near: { lat: 40.0176, lon: -105.2797 }, fetchImpl });
   assert.deepEqual(results, [{ label: 'Pearl St, Boulder, CO', lon: DEMO_START[0], lat: DEMO_START[1] }]);
 });
 

@@ -187,8 +187,10 @@ $('unlock-form').addEventListener('submit', async (e) => {
 function setStart(start) {
   state.start = start;
   state.coords = null;
-  $('results').hidden = true;
+  searchTurn++;
+  showSuggestions([]);
   $('search').value = '';
+  $('search').blur();
   $('start-chosen').textContent = start.label;
   $('start-chosen').hidden = false;
   render();
@@ -215,34 +217,91 @@ $('use-location').addEventListener('click', () => {
   );
 });
 
-$('search-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const text = $('search').value.trim();
-  if (!text) return;
-  hideError();
-  const list = $('results');
-  list.innerHTML = '<li><button type="button" disabled>Searching…</button></li>';
-  list.hidden = false;
-  try {
-    const { results } = await post('/api/geocode', { text });
-    list.innerHTML = '';
-    if (!results.length) {
-      list.innerHTML = '<li><button type="button" disabled>No matches. Try adding the city.</button></li>';
-      return;
-    }
-    for (const r of results) {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = r.label;
-      b.addEventListener('click', () => setStart(r));
-      li.append(b);
-      list.append(li);
-    }
-  } catch (err) {
-    list.hidden = true;
-    showError(err.message);
+// Address suggestions while typing. Every lookup sends the whole box,
+// waits for a short pause in typing, and ignores answers that arrive after
+// a newer one was asked for.
+const search = $('search');
+const resultsList = $('results');
+let searchTimer = null;
+let searchTurn = 0;
+let suggestions = [];
+let near = null; // rough location, only if the browser already allows it
+
+if (navigator.permissions?.query) {
+  navigator.permissions
+    .query({ name: 'geolocation' })
+    .then((p) => {
+      if (p.state !== 'granted') return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { near = { lat: pos.coords.latitude, lon: pos.coords.longitude }; },
+        () => {},
+        { enableHighAccuracy: false, maximumAge: 600000, timeout: 10000 }
+      );
+    })
+    .catch(() => {});
+}
+
+function showSuggestions(items, message) {
+  suggestions = items;
+  resultsList.innerHTML = '';
+  if (message) {
+    const li = document.createElement('li');
+    li.className = 'results-message';
+    li.textContent = message;
+    resultsList.append(li);
   }
+  items.forEach((r) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    b.textContent = r.label;
+    // pointerdown fires before the box loses focus, so the tap always lands.
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.addEventListener('click', () => setStart(r));
+    li.append(b);
+    resultsList.append(li);
+  });
+  const open = !!(items.length || message);
+  resultsList.hidden = !open;
+  search.setAttribute('aria-expanded', String(open));
+}
+
+async function lookUp(text) {
+  const turn = ++searchTurn;
+  try {
+    const { results } = await post('/api/geocode', { text, near });
+    if (turn !== searchTurn) return; // a newer search is on its way
+    showSuggestions(results, results.length ? '' : 'No matches yet. Keep typing, or add the city.');
+  } catch (err) {
+    if (turn !== searchTurn) return;
+    showSuggestions([], err.message);
+  }
+}
+
+search.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const text = search.value.trim();
+  if (text.length < 3) {
+    searchTurn++;
+    return showSuggestions([]);
+  }
+  searchTimer = setTimeout(() => lookUp(text), 250);
+});
+
+// Return on the keyboard picks the top suggestion.
+$('search-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (suggestions[0]) setStart(suggestions[0]);
+  else if (search.value.trim().length >= 3) lookUp(search.value.trim());
+});
+
+search.addEventListener('blur', () => setTimeout(() => showSuggestions([]), 150));
+search.addEventListener('focus', () => {
+  // On phones the keyboard covers the bottom of the screen, so move the box
+  // to the top of the panel where its suggestions have room to show.
+  setTimeout(() => $('search-form').scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
+  if (search.value.trim().length >= 3) lookUp(search.value.trim());
 });
 
 // ---------- distance ----------
