@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findCrossings, analyze, isClean, countTurns, qualityPenalty } from '../src/quality.js';
+import { findCrossings, analyze, isClean, countTurns, qualityPenalty } from '../public/lib/quality.js';
 
 const square = [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]];
 

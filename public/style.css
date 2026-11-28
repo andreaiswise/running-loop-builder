@@ -111,6 +111,20 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 [hidden] { display: none !important; }
 
+/* Editing */
+.edit-bar { display: flex; flex-direction: column; gap: 8px; }
+.edit-bar .row > button { flex: 1; }
+.edit-hit { display: flex; align-items: center; justify-content: center; }
+.edit-handle {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; border: 3px solid var(--navy);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+}
+.edit-ghost {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: rgba(255,255,255,0.85); border: 2px solid var(--mint-dark);
+}
+
 /* Map markers */
 .crossing-icon {
   width: 20px; height: 20px; border-radius: 50%;

@@ -4,6 +4,7 @@
 
 import { direction, reverseLoop, haversine } from './lib/geo.js';
 import { toGpx } from './lib/gpx.js';
+import { splitIntoLegs, legsFromRoute, joinLegs, flipRoute, summarize } from './lib/legs.js';
 
 // Map imagery. OpenStreetMap's own tiles are fine for light personal use;
 // swap in a tile provider if the site gets real traffic.
@@ -41,6 +42,12 @@ const state = {
   seed: null,
   demoVariant: 0,
   note: '',
+  route: null,       // the loop with road types and turns, when it can be edited
+  editing: false,
+  edited: false,     // changed by hand since it was made
+  legs: null,        // the loop cut into pieces between edit handles
+  history: [],       // earlier versions of legs, for Undo
+  busy: false,
 };
 
 // ---------- map ----------
@@ -134,7 +141,7 @@ map.on('click', (e) => {
 // How close to zoom for each kind of search result.
 const ZOOM = { region: 9, county: 11, localadmin: 13, locality: 13, borough: 13, neighbourhood: 15, postalcode: 14 };
 
-function drawLoop() {
+function drawLoop({ fit = true } = {}) {
   layer.clearLayers();
   const latlngs = state.coords.map(([lon, lat]) => [lat, lon]);
   L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(layer);
@@ -161,7 +168,8 @@ function drawLoop() {
     startPin.remove();
     L.marker([lat, lon], { icon: startIcon, keyboard: false }).addTo(layer);
   }
-  map.fitBounds(line.getBounds(), panelPadding());
+  if (fit) map.fitBounds(line.getBounds(), panelPadding());
+  drawHandles();
 }
 
 // ---------- server calls ----------
@@ -191,6 +199,7 @@ function savePassword(p) {
 }
 
 function lock() {
+  stopEditing();
   state.password = null;
   state.start = null;
   state.coords = null;
@@ -372,8 +381,13 @@ async function makeLoop({ newSeed = false } = {}) {
         seed: newSeed || state.seed == null ? undefined : state.seed,
       });
     }
+    stopEditing();
     state.coords = data.coords;
     state.quality = data.quality || null;
+    state.route = data.waytypes
+      ? { coords: data.coords, waytypes: data.waytypes, steps: data.steps || [], crossings: data.quality?.crossings ?? null }
+      : null;
+    state.edited = false;
     state.miles = data.miles;
     state.withinTolerance = data.withinTolerance !== false;
     state.seed = data.seed ?? null;
@@ -402,6 +416,7 @@ $('again').addEventListener('click', () => {
 });
 
 $('change-start').addEventListener('click', () => {
+  stopEditing();
   state.coords = null;
   render();
   drawStart();
@@ -411,6 +426,15 @@ $('change-start').addEventListener('click', () => {
 
 $('flip').addEventListener('click', () => {
   if (!state.coords) return;
+  if (state.route) {
+    stopEditing();
+    state.route = flipRoute(state.route);
+    state.coords = state.route.coords;
+    state.quality = summarize(state.route);
+    render();
+    drawLoop();
+    return;
+  }
   const last = state.coords.length - 1;
   state.coords = reverseLoop(state.coords);
   if (state.quality) {
@@ -423,6 +447,107 @@ $('flip').addEventListener('click', () => {
   }
   render();
   drawLoop();
+});
+
+// ---------- editing a loop ----------
+// Drag a white handle to move the route there; only the two stretches next
+// to it get rerouted. Drag a small handle to add a bend. Tap a white handle
+// to remove it.
+
+const editLayer = L.layerGroup().addTo(map);
+const handleIcon = L.divIcon({ className: 'edit-hit', html: '<div class="edit-handle"></div>', iconSize: [40, 40], iconAnchor: [20, 20] });
+const ghostIcon = L.divIcon({ className: 'edit-hit', html: '<div class="edit-ghost"></div>', iconSize: [36, 36], iconAnchor: [18, 18] });
+const latLngOf = ([lon, lat]) => [lat, lon];
+const lonLatOf = (marker) => { const { lat, lng } = marker.getLatLng(); return [lng, lat]; };
+
+function drawHandles() {
+  editLayer.clearLayers();
+  if (!state.editing || !state.legs) return;
+  state.legs.forEach((leg, j) => {
+    const mid = leg.coords[Math.floor(leg.coords.length / 2)];
+    const ghost = L.marker(latLngOf(mid), { icon: ghostIcon, draggable: !state.busy, keyboard: false }).addTo(editLayer);
+    ghost.on('dragend', () => editInsert(j, lonLatOf(ghost)));
+    if (j === 0) return; // the loop's start stays put
+    const handle = L.marker(latLngOf(leg.coords[0]), { icon: handleIcon, draggable: !state.busy, keyboard: false }).addTo(editLayer);
+    handle.on('dragend', () => editMove(j, lonLatOf(handle)));
+    handle.on('click', () => editRemove(j));
+  });
+}
+
+function startEditing() {
+  if (!state.route) return;
+  state.editing = true;
+  state.legs = splitIntoLegs(state.route);
+  state.history = [];
+  render();
+  drawHandles();
+}
+
+function stopEditing() {
+  state.editing = false;
+  state.legs = null;
+  state.history = [];
+  editLayer.clearLayers();
+}
+
+function applyLegs() {
+  state.route = joinLegs(state.legs);
+  state.coords = state.route.coords;
+  state.quality = summarize(state.route);
+  state.miles = state.quality.miles;
+  state.edited = true;
+  if (state.requestedMiles) state.withinTolerance = Math.abs(state.miles - state.requestedMiles) <= 0.25;
+  render();
+  drawLoop({ fit: false });
+}
+
+// Reroute through points, replacing `count` legs starting at `from`.
+async function reroute(points, from, count) {
+  hideError();
+  state.busy = true;
+  $('edit-status').textContent = 'Rerouting…';
+  drawHandles();
+  try {
+    const r = await post('/api/route', { points });
+    state.history.push(state.legs);
+    state.legs = [...state.legs.slice(0, from), ...legsFromRoute(r), ...state.legs.slice(from + count)];
+    state.busy = false;
+    applyLegs();
+  } catch (err) {
+    state.busy = false;
+    showError(err.message);
+    drawHandles(); // put the dragged handle back
+  } finally {
+    $('edit-status').textContent = '';
+    render();
+  }
+}
+
+function editMove(j, p) {
+  const { legs } = state;
+  reroute([legs[j - 1].coords[0], p, legs[j].coords.at(-1)], j - 1, 2);
+}
+
+function editInsert(j, p) {
+  const { legs } = state;
+  reroute([legs[j].coords[0], p, legs[j].coords.at(-1)], j, 1);
+}
+
+function editRemove(j) {
+  const { legs } = state;
+  if (state.busy || legs.length <= 3) return;
+  reroute([legs[j - 1].coords[0], legs[j].coords.at(-1)], j - 1, 2);
+}
+
+$('edit').addEventListener('click', startEditing);
+$('done-edit').addEventListener('click', () => {
+  stopEditing();
+  render();
+});
+$('undo').addEventListener('click', () => {
+  if (state.busy || !state.history.length) return;
+  state.legs = state.history.pop();
+  applyLegs();
 });
 
 // ---------- sharing the GPX ----------
@@ -503,6 +628,17 @@ function render() {
       const way = state.miles < state.requestedMiles ? 'short' : 'long';
       $('result-warn').textContent = `${off} mi ${way} of ${state.requestedMiles} mi. Try another for a different loop.`;
     }
+    if (state.edited && state.requestedMiles) {
+      const off = Math.abs(state.miles - state.requestedMiles).toFixed(2);
+      const way = state.miles < state.requestedMiles ? 'under' : 'over';
+      $('result-warn').textContent = `${off} mi ${way} your ${state.requestedMiles} mi target. Drag a handle to adjust.`;
+    }
+    const editing = state.editing;
+    $('edit').hidden = !live || !state.route || editing;
+    $('edit-bar').hidden = !editing;
+    $('undo').disabled = state.busy || !state.history.length;
+    $('loop-actions').hidden = editing;
+    $('change-start').hidden = !live || editing;
     $('result-quality').textContent = qualityLine(state.quality);
     $('result-quality').hidden = !state.quality;
     $('result-note').textContent = state.note;

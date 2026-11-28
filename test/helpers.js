@@ -51,6 +51,7 @@ export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads
     if (rejectQuiet && body.options.profile_params) {
       return { ok: false, status: 400, json: async () => ({ error: { message: 'Parameter not supported' } }) };
     }
+    if (!body.options.round_trip) return fakeRouteThrough(body.coordinates);
     const { length, seed } = body.options.round_trip;
     const coords = fakeLoop(body.coordinates[0], length * fudge(seed, calls.length));
     const { questionable = 0, turns = 6, stateRoad = 0, road = 0, hops = 0 } = shape(seed);
@@ -68,12 +69,14 @@ export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads
     if (i < n) waytypes.push([i, n, 3]);
     // One named street per turn, with unnamed sidewalk hops in between that
     // shouldn't count as turns.
-    const steps = [{ type: 11, name: 'Street 0' }];
+    const per = Math.max(1, Math.floor(n / (turns + 1)));
+    const steps = [{ type: 11, name: 'Street 0', way_points: [0, per] }];
     for (let k = 1; k <= turns; k++) {
-      for (let h = 0; h < Math.floor(hops / Math.max(turns, 1)); h++) steps.push({ type: h % 2, name: '-' });
-      steps.push({ type: k % 2, name: `Street ${k}` });
+      const at = Math.min(n, k * per);
+      for (let h = 0; h < Math.floor(hops / Math.max(turns, 1)); h++) steps.push({ type: h % 2, name: '-', way_points: [at, at] });
+      steps.push({ type: k % 2, name: `Street ${k}`, way_points: [at, Math.min(n, at + per)] });
     }
-    steps.push({ type: 10, name: `Street ${turns}` });
+    steps.push({ type: 10, name: `Street ${turns}`, way_points: [n, n] });
     return {
       ok: true,
       status: 200,
@@ -90,4 +93,38 @@ export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads
     };
   };
   return { impl, calls, overpassCalls };
+}
+
+// A route through points in order: a slightly bent line between each pair,
+// on ordinary streets, turning at each point.
+export function fakeRouteThrough(points) {
+  const coords = [points[0]];
+  const wayPoints = [0];
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1], [x1, y1] = points[i];
+    for (let k = 1; k <= 12; k++) {
+      const t = k / 12;
+      const bend = Math.sin(Math.PI * t) * 0.0004;
+      coords.push([x0 + (x1 - x0) * t + bend, y0 + (y1 - y0) * t]);
+    }
+    wayPoints.push(coords.length - 1);
+  }
+  const n = coords.length - 1;
+  const steps = wayPoints.slice(0, -1).map((w, i) => ({ type: i ? i % 2 : 11, name: `Edit St ${i}`, way_points: [w, wayPoints[i + 1]] }));
+  steps.push({ type: 10, name: steps.at(-1).name, way_points: [n, n] });
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      features: [{
+        geometry: { coordinates: coords },
+        properties: {
+          summary: { distance: lineLength(coords) },
+          extras: { waytypes: { values: [[0, n, 3]] } },
+          segments: [{ steps }],
+          way_points: wayPoints,
+        },
+      }],
+    }),
+  };
 }

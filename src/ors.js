@@ -9,7 +9,7 @@
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
 import { splitState } from './states.js';
-import { analyze, qualityPenalty, isClean } from './quality.js';
+import { analyze, qualityPenalty, isClean, findCrossings } from '../public/lib/quality.js';
 import { majorRoadsAround } from './overpass.js';
 
 // OpenRouteService moved to api.heigit.org in November 2026; the old
@@ -38,7 +38,9 @@ async function orsError(res) {
 // without it instead of failing (remembered while the server stays warm).
 let quietSupported = true;
 
-async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }) {
+// One walking route: either a round trip from a single point, or through
+// a list of points in order (used when you edit a loop).
+async function walkRoute({ apiKey, coordinates, roundTrip, fetchImpl }) {
   const send = (quiet) =>
     fetchImpl(`${ORS}/openrouteservice/v2/directions/foot-walking/geojson`, {
       method: 'POST',
@@ -48,9 +50,9 @@ async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImp
         Accept: 'application/geo+json, application/json',
       },
       body: JSON.stringify({
-        coordinates: [start],
+        coordinates,
         options: {
-          round_trip: { length: Math.round(lengthMeters), points, seed },
+          ...(roundTrip ? { round_trip: roundTrip } : {}),
           avoid_features: ['steps', 'fords'],
           ...(quiet ? { profile_params: { weightings: { quiet: 1 } } } : {}),
         },
@@ -77,10 +79,38 @@ async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImp
   return {
     coords: coords.map(([lon, lat]) => [lon, lat]),
     meters,
-    seed,
     waytypes: (extras.waytypes || extras.waytype)?.values || [],
-    steps: (feature.properties.segments || []).flatMap((s) => s.steps || []),
+    // Only what's needed to count turns and split the route when editing.
+    steps: (feature.properties.segments || [])
+      .flatMap((s) => s.steps || [])
+      .map((s) => ({ type: s.type, name: s.name, way_points: s.way_points })),
+    wayPoints: feature.properties.way_points || [0, coords.length - 1],
   };
+}
+
+async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }) {
+  const loop = await walkRoute({
+    apiKey,
+    coordinates: [start],
+    roundTrip: { length: Math.round(lengthMeters), points, seed },
+    fetchImpl,
+  });
+  return { ...loop, seed };
+}
+
+// A route through the given points in order, for editing a loop. Comes
+// with its own crossings check around the new stretch.
+export async function routeThrough({ apiKey, points, fetchImpl = fetch }) {
+  const route = await walkRoute({ apiKey, coordinates: points, fetchImpl });
+  const lons = route.coords.map((c) => c[0]);
+  const lats = route.coords.map((c) => c[1]);
+  const center = [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
+  const halfDiagonal = Math.hypot(
+    (Math.max(...lons) - Math.min(...lons)) * 111320 * Math.cos((center[1] * Math.PI) / 180),
+    (Math.max(...lats) - Math.min(...lats)) * 110540
+  ) / 2;
+  const roads = await majorRoadsAround({ start: center, radiusMeters: halfDiagonal + 300, fetchImpl });
+  return { ...route, crossings: roads ? findCrossings(route.coords, roads) : null };
 }
 
 export async function findLoop({
@@ -180,6 +210,9 @@ export async function findLoop({
     withinTolerance: best.offBy <= tolerance,
     seed: best.seed,
     attempts,
+    // Raw road types and turn list, so the page can split the loop for editing.
+    waytypes: best.waytypes,
+    steps: best.steps,
     quality: {
       turns: q.turns,
       crossings: q.crossings,                 // [[lon, lat], ...] or null if not checked

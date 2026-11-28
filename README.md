@@ -47,6 +47,10 @@ miles, and when I traveled I had to start over in a place I didn't know.
    in dashed orange.
 3. The loop appears on a map with arrows showing which way you'll run.
    Flip it to change direction, for example to get a hill early or late.
+   If a loop is close but does something odd, tap **Edit route** and drag
+   it onto a better street. Only the stretches next to your change are
+   rerouted, the distance and warnings update as you go, and Undo steps
+   back.
 4. Share the GPX file to whatever you navigate with. On a phone it opens
    the share sheet; on a computer it downloads. GPX is the standard route
    format, so it works with apps like [Footpath](https://footpathapp.com),

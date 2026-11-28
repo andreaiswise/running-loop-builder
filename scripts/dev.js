@@ -61,6 +61,7 @@ const handlers = {
   '/api/loop': (await import('../api/loop.js')).default,
   '/api/geocode': (await import('../api/geocode.js')).default,
   '/api/unlock': (await import('../api/unlock.js')).default,
+  '/api/route': (await import('../api/route.js')).default,
 };
 
 const TYPES = {

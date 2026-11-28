@@ -71,9 +71,18 @@
       <p class="quality" id="result-quality" hidden></p>
       <p class="warn" id="result-warn" hidden>Closest we could get to your distance.</p>
       <p class="fine" id="result-note" hidden></p>
-      <div class="row">
+      <div class="row" id="loop-actions">
         <button type="button" class="secondary" id="flip">Flip direction</button>
         <button type="button" class="secondary" id="again">Try another</button>
+      </div>
+      <button type="button" class="secondary" id="edit" hidden>Edit route</button>
+      <div class="edit-bar" id="edit-bar" hidden>
+        <p class="hint">Drag a white handle to move the route onto a better street. Drag a small handle to add a bend. Tap a white handle to remove it.</p>
+        <div class="row">
+          <button type="button" class="secondary" id="undo">Undo</button>
+          <button type="button" class="secondary" id="done-edit">Done editing</button>
+        </div>
+        <p class="fine" id="edit-status" aria-live="polite"></p>
       </div>
       <button type="button" class="link change-start" id="change-start">Change start point</button>
       <button type="button" class="primary" id="share">Share GPX</button>

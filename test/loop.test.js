@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findLoop, searchAddress } from '../src/ors.js';
+import { findLoop, searchAddress, routeThrough } from '../src/ors.js';
 import { direction, reverseLoop, METERS_PER_MILE } from '../public/lib/geo.js';
 import { toGpx } from '../public/lib/gpx.js';
 import { DEMO_START, fakeFetch } from './helpers.js';
@@ -152,6 +152,26 @@ test('without road data, crossings are unknown and nothing breaks', async () => 
   const broken = (url, init) => (String(url).includes('overpass') ? Promise.reject(new Error('down')) : impl(url, init));
   const loop = await findLoop(opts(broken));
   assert.equal(loop.quality.crossings, null);
+});
+
+// --- editing ---
+
+test('routes through edit points in order and says where it passed each', async () => {
+  const { impl } = fakeFetch();
+  const [lon, lat] = DEMO_START;
+  const points = [[lon, lat], [lon + 0.01, lat + 0.005], [lon + 0.02, lat]];
+  const r = await routeThrough({ apiKey: 'k', points, fetchImpl: impl });
+  assert.equal(r.wayPoints.length, 3);
+  assert.deepEqual(r.coords[0], points[0]);
+  assert.ok(Array.isArray(r.crossings));
+  assert.ok(r.steps.every((s) => Array.isArray(s.way_points)));
+});
+
+test('a new loop comes with what the page needs to edit it', async () => {
+  const { impl } = fakeFetch();
+  const loop = await findLoop(opts(impl));
+  assert.ok(loop.waytypes.length > 0);
+  assert.ok(loop.steps.every((s) => 'name' in s && Array.isArray(s.way_points)));
 });
 
 // --- shared helpers the web page also uses ---

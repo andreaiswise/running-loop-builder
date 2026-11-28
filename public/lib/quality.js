@@ -2,7 +2,7 @@
 // sidewalks, how many major roads does it cross, and how many turns does
 // it take.
 
-import { haversine, METERS_PER_MILE } from '../public/lib/geo.js';
+import { haversine, METERS_PER_MILE } from './geo.js';
 
 // OpenRouteService way types.
 // https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/extra-info/waytype
@@ -21,9 +21,9 @@ const QUESTIONABLE = new Set([WAYTYPE.UNKNOWN, WAYTYPE.PATH, WAYTYPE.TRACK, WAYT
 // a stretch on one of these road types usually means no mapped sidewalk.
 const NEEDS_SIDEWALK = new Set([WAYTYPE.STATE_ROAD, WAYTYPE.ROAD]);
 
-// Instruction types: 6 is "straight", 10 "arrive", 11 "depart".
+// Instruction type 6 is "straight".
 // https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/instruction-types
-const NOT_A_TURN = new Set([6, 10, 11]);
+const NOT_A_TURN = new Set([6]); // straight on, e.g. a street that changes name
 const unnamed = (name) => !name || name === '-' || /^(footway|sidewalk|crossing|path)$/i.test(name);
 
 // Turns a runner actually makes: moving from one named street onto a
