@@ -1,16 +1,17 @@
 // Talks to OpenRouteService (free routing and address search built on
 // OpenStreetMap). Only the server calls this, so the API key stays private.
 //
-// Finding a loop: OpenRouteService treats a requested loop length as a rough
-// target and knows nothing about how pleasant a loop is to run. So we ask
-// for several different loops ("seeds"), check each one's distance, road
-// types, major-road crossings and turns, keep adjusting the promising ones,
-// and return the best. At most 18 routing requests per loop.
+// Finding a loop: we lay out candidate loops in every compass direction,
+// with corners on residential streets (see generate.js), route each one,
+// check its distance, road types, major-road crossings, turns and repeated
+// stretches, keep resizing the promising ones to hit the distance, and
+// return the best. At most 18 routing requests per loop.
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
 import { splitState } from './states.js';
 import { analyze, qualityPenalty, isClean, findCrossings } from '../public/lib/quality.js';
-import { majorRoadsAround } from './overpass.js';
+import { majorRoadsAround, residentialAround } from './overpass.js';
+import { SHAPES, sizeFor, densityIndex, corners } from './generate.js';
 
 // OpenRouteService moved to api.heigit.org in November 2026; the old
 // api.openrouteservice.org address no longer works.
@@ -18,8 +19,7 @@ const ORS = 'https://api.heigit.org';
 
 export const DEFAULTS = {
   toleranceMiles: 0.25, // good enough if within this many miles of the target
-  seedsToTry: 6,        // how many different loops to start from
-  points: [3, 4, 3, 4, 5, 3], // turning points that shape each loop; fewer means simpler loops
+  headings: 8,          // compass directions to try
 };
 
 async function orsError(res) {
@@ -88,16 +88,6 @@ async function walkRoute({ apiKey, coordinates, roundTrip, fetchImpl }) {
   };
 }
 
-async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }) {
-  const loop = await walkRoute({
-    apiKey,
-    coordinates: [start],
-    roundTrip: { length: Math.round(lengthMeters), points, seed },
-    fetchImpl,
-  });
-  return { ...loop, seed };
-}
-
 // A route through the given points in order, for editing a loop. Comes
 // with its own crossings check around the new stretch.
 export async function routeThrough({ apiKey, points, fetchImpl = fetch }) {
@@ -119,87 +109,78 @@ export async function findLoop({
   miles,
   startSeed = Math.floor(Math.random() * 10000),
   toleranceMiles = DEFAULTS.toleranceMiles,
-  seedsToTry = DEFAULTS.seedsToTry,
-  points = DEFAULTS.points,
+  headings = DEFAULTS.headings,
   checkCrossings = true,
   fetchImpl = fetch,
 }) {
   const target = miles * METERS_PER_MILE;
   const tolerance = toleranceMiles * METERS_PER_MILE;
-  const tries = new Map(); // seed -> every loop asked for with that seed
+  const reach = target / 2.2; // far enough to cover any corner
+
+  // Road data, in parallel. Either can fail; loops still work without it.
+  const [roads, residential] = await Promise.all([
+    checkCrossings ? majorRoadsAround({ start, radiusMeters: reach, fetchImpl }) : null,
+    residentialAround({ start, radiusMeters: reach, fetchImpl }),
+  ]);
+  const index = densityIndex(residential);
+
+  // "Try another" passes a new seed, which turns the compass a little so
+  // the candidates differ.
+  const turn = ((startSeed * 23) % 45 + 45) % 45;
+  const candidates = Array.from({ length: headings }, (_, i) => ({
+    key: i,
+    heading: turn + (360 / headings) * i,
+    shape: i % 2 ? 'four' : 'triangle',
+    tries: [],
+  }));
+
   let best = null;
   let attempts = 0;
   let firstError = null;
-  let nextSeed = startSeed;
-  // Each seed keeps the same number of shaping points across its tries.
-  const pointsFor = (seed) => (Array.isArray(points) ? points[(seed - startSeed) % points.length] : points);
-
-  // Major roads near the start, fetched once while the first loops route.
-  const roadsPromise = checkCrossings
-    ? majorRoadsAround({ start, radiusMeters: target / 2.5, fetchImpl })
-    : Promise.resolve(null);
-  let roads;
-
-  // Distance first: a loop outside the tolerance loses to any loop inside
-  // it. Then quality decides.
   const score = (loop) =>
     (loop.offBy <= tolerance ? 0 : 1000 + loop.offBy / 16) + qualityPenalty(loop.quality);
 
-  async function ask(requests) {
-    const settled = await Promise.allSettled(
-      requests.map(({ seed, lengthMeters }) =>
-        requestLoop({ apiKey, start, lengthMeters, seed, points: pointsFor(seed), fetchImpl }).then((loop) => ({ ...loop, lengthMeters }))
-      )
-    );
-    roads ??= await roadsPromise;
-    for (const r of settled) {
-      attempts++;
-      if (r.status === 'rejected') {
-        firstError ??= r.reason;
-        continue;
-      }
-      const loop = r.value;
-      loop.offBy = Math.abs(loop.meters - target);
+  async function tryLoop(c, size) {
+    attempts++;
+    const pts = corners({ start, heading: c.heading, shape: c.shape, size, index });
+    try {
+      const route = await walkRoute({ apiKey, coordinates: [start, ...pts, start], fetchImpl });
+      const loop = { ...route, size, candidate: c.key, offBy: Math.abs(route.meters - target) };
       loop.quality = analyze(loop, roads);
       loop.score = score(loop);
-      if (!tries.has(loop.seed)) tries.set(loop.seed, []);
-      tries.get(loop.seed).push(loop);
+      c.tries.push(loop);
       if (!best || loop.score < best.score) best = loop;
+    } catch (err) {
+      firstError ??= err;
     }
-    return best && best.offBy <= tolerance && isClean(best.quality);
+  }
+  const done = () => best && best.offBy <= tolerance && isClean(best.quality);
+
+  // Next size for a candidate: scale by how far off it came back, or with
+  // two tries, aim along the line between them.
+  function nextSize(c) {
+    const a = c.tries.at(-1), b = c.tries.at(-2);
+    let next = a.size * (target / a.meters);
+    if (b && b.meters !== a.meters) next = b.size + ((target - b.meters) * (a.size - b.size)) / (a.meters - b.meters);
+    return Math.min(Math.max(next, a.size * 0.4), a.size * 2.5);
   }
 
-  // Next length to ask for with this seed. With two tries, draw a line
-  // through them and aim where it crosses the target; with one, scale.
-  function nextLength(seed) {
-    const list = tries.get(seed);
-    const a = list.at(-1);
-    let next = a.lengthMeters * (target / a.meters);
-    const b = list.at(-2);
-    if (b && b.meters !== a.meters) {
-      next = b.lengthMeters + ((target - b.meters) * (a.lengthMeters - b.lengthMeters)) / (a.meters - b.meters);
-    }
-    return Math.min(Math.max(next, target * 0.4), target * 2.5);
-  }
-
-  // Seeds whose loops look most runnable and still need their distance fixed.
-  const worthAdjusting = (n) =>
-    [...tries.keys()]
-      .filter((seed) => !tries.get(seed).some((l) => l.offBy <= tolerance))
-      .sort((x, y) => Math.min(...tries.get(x).map((l) => qualityPenalty(l.quality))) -
-                      Math.min(...tries.get(y).map((l) => qualityPenalty(l.quality))))
+  // Candidates whose loops look most runnable, ignoring distance for now.
+  const mostRunnable = (n) =>
+    candidates
+      .filter((c) => c.tries.length && !c.tries.some((l) => l.offBy <= tolerance && isClean(l.quality)))
+      .sort((x, y) => Math.min(...x.tries.map((l) => qualityPenalty(l.quality))) -
+                      Math.min(...y.tries.map((l) => qualityPenalty(l.quality))))
       .slice(0, n);
-  const fresh = (n) => Array.from({ length: n }, () => ({ seed: nextSeed++, lengthMeters: target }));
 
-  // Round 1: several different loops at the target length.
-  let done = await ask(fresh(seedsToTry));
-  // Rounds 2 to 4: adjust the distance on the most runnable loops, and keep
-  // trying new shapes in case none of them is clean.
-  for (const [adjust, extra] of [[3, 3], [2, 2], [2, 0]]) {
-    if (done || !tries.size) break;
-    const requests = [...worthAdjusting(adjust).map((seed) => ({ seed, lengthMeters: nextLength(seed) })), ...fresh(extra)];
-    if (!requests.length) break;
-    done = await ask(requests);
+  // Round 1: every direction, at a first-guess size.
+  await Promise.all(candidates.map((c) => tryLoop(c, sizeFor(c.shape, target))));
+  // Rounds 2 to 4: resize the most runnable ones until one hits the distance.
+  for (const n of [4, 3, 3]) {
+    if (done()) break;
+    const picks = mostRunnable(n);
+    if (!picks.length) break;
+    await Promise.all(picks.map((c) => tryLoop(c, nextSize(c))));
   }
 
   if (!best) throw firstError || new Error('OpenRouteService returned no usable route');
@@ -208,7 +189,7 @@ export async function findLoop({
     coords: best.coords,
     miles: Number((best.meters / METERS_PER_MILE).toFixed(2)),
     withinTolerance: best.offBy <= tolerance,
-    seed: best.seed,
+    seed: startSeed,
     attempts,
     // Raw road types and turn list, so the page can split the loop for editing.
     waytypes: best.waytypes,
@@ -220,6 +201,7 @@ export async function findLoop({
       questionableMiles: Number(q.questionableMiles.toFixed(2)),
       noSidewalk: q.noSidewalk,               // [[fromIndex, toIndex], ...]
       noSidewalkMiles: Number(q.noSidewalkMiles.toFixed(2)),
+      repeatedMiles: Number(q.repeatedMiles.toFixed(2)),
       stateRoadMiles: Number(q.stateRoadMiles.toFixed(2)),
     },
   };

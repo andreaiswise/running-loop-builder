@@ -21,12 +21,15 @@ if (fake) {
   process.env.SITE_PASSWORD = 'test';
   process.env.ORS_API_KEY = 'fake';
   const { fakeFetch } = await import('../test/helpers.js');
-  // Made-up loops: a bit of farm track, a few turns, and a highway nearby so
-  // the flagged stretches and crossing dots show up.
+  // Made-up roads around Chautauqua Park: busy roads to the north, a farm
+  // track to the east, a highway nearby, and neighborhoods to the south
+  // and west, so you can see the search pick the neighborhoods.
+  const LAT = 39.999, LON = -105.2817;
   const loops = fakeFetch({
-    fudge: () => 1.15,
-    shape: (seed) => ({ questionable: seed % 2 ? 0.08 : 0.12, road: 0.1, turns: 7 + (seed % 5), hops: 20 }),
+    distanceFactor: 1.25,
+    typeAt: (lon, lat) => (lat > LAT + 0.006 ? 2 : lon > LON + 0.008 ? 5 : 3),
     roads: [[[-105.268, 39.95], [-105.268, 40.06]]],
+    residential: Array.from({ length: 60 }, (_, i) => [LON - 0.02 + (i % 10) * 0.001, LAT - 0.012 + Math.floor(i / 10) * 0.001]),
   }).impl;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {

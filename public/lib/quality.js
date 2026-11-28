@@ -103,6 +103,25 @@ export function findCrossings(coords, roads) {
   return hits;
 }
 
+// ---------- running the same stretch twice ----------
+
+// Meters of the loop that retrace street already covered (out-and-back
+// spurs, lollipops). Routes share exact points on the same street, so a
+// repeated piece shows up as the same pair of points, in either direction.
+export function repeatedMeters(coords) {
+  const seen = new Set();
+  let m = 0;
+  const key = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+  for (let i = 1; i < coords.length; i++) {
+    const a = key(coords[i - 1]), b = key(coords[i]);
+    if (a === b) continue;
+    const k = a < b ? `${a}|${b}` : `${b}|${a}`;
+    if (seen.has(k)) m += haversine(coords[i - 1], coords[i]);
+    else seen.add(k);
+  }
+  return m;
+}
+
 // ---------- the whole loop ----------
 
 // waytypes: [[fromIndex, toIndex, type], ...] from OpenRouteService
@@ -133,6 +152,7 @@ export function analyze({ coords, waytypes = [], steps = [] }, majorRoads) {
     noSidewalk,                         // index ranges to mark on the map
     noSidewalkMiles: noSidewalkMeters / METERS_PER_MILE,
     stateRoadMiles: stateRoadMeters / METERS_PER_MILE,
+    repeatedMiles: repeatedMeters(coords) / METERS_PER_MILE,
     crossings: majorRoads ? findCrossings(coords, majorRoads) : null, // null = couldn't check
   };
 }
@@ -149,6 +169,7 @@ export function qualityPenalty(q) {
     q.noSidewalkMiles * 50 +
     q.stateRoadMiles * 30 +
     (q.crossings?.length || 0) * 8 +
+    (q.repeatedMiles || 0) * 12 +
     q.turns * 0.3 +
     extraTurns * 2
   );
@@ -159,6 +180,7 @@ export function isClean(q) {
     q.questionableMiles < 0.03 &&
     q.noSidewalkMiles < 0.06 &&
     (q.crossings?.length || 0) === 0 &&
+    (q.repeatedMiles || 0) < 0.15 &&
     q.turns <= easyTurns(q)
   );
 }

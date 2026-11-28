@@ -106,6 +106,7 @@ export function summarize(route) {
     noSidewalk: q.noSidewalk,
     noSidewalkMiles: Number(q.noSidewalkMiles.toFixed(2)),
     stateRoadMiles: Number(q.stateRoadMiles.toFixed(2)),
+    repeatedMiles: Number(q.repeatedMiles.toFixed(2)),
     miles: Number(q.miles.toFixed(2)),
   };
 }

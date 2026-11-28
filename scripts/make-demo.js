@@ -1,5 +1,7 @@
 // Makes the saved loops that demo mode shows, so visitors never use your
-// routing quota. Every half mile from 1 to 26, plus 26.2, two versions each.
+// routing quota. Every half mile from 1 to 26, plus 26.2, one loop each.
+// Each loop can take up to 18 routing requests, so the whole set uses up to
+// about half of the free plan's 2,000 daily requests.
 //
 // Usually run by the "Make demo loops" button on GitHub (Actions tab).
 // To run it yourself:
@@ -13,7 +15,7 @@ import { findLoop } from '../src/ors.js';
 import { fakeFetch } from '../test/helpers.js';
 
 export const DEMO_START = [-105.2797, 40.0176]; // Pearl Street Mall, Boulder, CO
-const SEEDS = [100, 200]; // two different loops per distance
+const SEEDS = [100]; // one loop per distance
 const DISTANCES = [];
 for (let mi = 1; mi <= 26; mi += 0.5) DISTANCES.push(mi);
 DISTANCES.push(26.2);

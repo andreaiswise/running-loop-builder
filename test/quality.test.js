@@ -54,3 +54,11 @@ test('43 turns in 5 miles costs far more than a short stretch of busy road', () 
   const busy = qualityPenalty({ ...base, turns: 8, noSidewalkMiles: 0.3 });
   assert.ok(twisty > busy * 3, `${twisty} vs ${busy}`);
 });
+
+test('an out-and-back stretch counts as run twice', async () => {
+  const { repeatedMeters } = await import('../public/lib/quality.js');
+  const out = [[0, 0], [0, 0.001], [0, 0.002]];
+  assert.equal(repeatedMeters(out), 0);
+  const backAgain = [...out, [0, 0.001], [0, 0]];
+  assert.ok(repeatedMeters(backAgain) > 200);
+});

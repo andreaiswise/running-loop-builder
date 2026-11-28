@@ -600,6 +600,7 @@ function qualityLine(q) {
     parts.push(n ? `${n} major-road crossing${n === 1 ? '' : 's'} (!)` : 'no major-road crossings');
   }
   if (q.questionableMiles >= 0.05) parts.push(`${q.questionableMiles.toFixed(2)} mi on paths or tracks (dashed orange)`);
+  if (q.repeatedMiles >= 0.1) parts.push(`${q.repeatedMiles.toFixed(2)} mi run twice`);
   if (q.noSidewalkMiles >= 0.05) parts.push(`${q.noSidewalkMiles.toFixed(2)} mi on busy roads with no mapped sidewalk (red)`);
   return parts.join(' · ');
 }
@@ -639,6 +640,7 @@ function render() {
     $('undo').disabled = state.busy || !state.history.length;
     $('loop-actions').hidden = editing;
     $('change-start').hidden = !live || editing;
+    $('again').hidden = !live; // demo loops are saved, one per distance
     $('result-quality').textContent = qualityLine(state.quality);
     $('result-quality').hidden = !state.quality;
     $('result-note').textContent = state.note;

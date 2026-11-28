@@ -21,12 +21,15 @@ miles, and when I traveled I had to start over in a place I didn't know.
    you want to start. Drag the pin to fine-tune. (Street-address search turned out to be unreliable, since
    OpenStreetMap is missing many US house numbers, so the pin does the
    precise part.)
-2. Pick a distance. The app asks
-   [OpenRouteService](https://openrouteservice.org), free routing built on
-   OpenStreetMap, for walking loops that favor quiet streets. Its loops
-   often miss the requested distance and know nothing about how runnable
-   they are, so the app tries several, keeps adjusting the promising ones,
-   and scores each on:
+2. Pick a distance. The app lays out candidate loops in every compass
+   direction, moves each loop's corners onto residential streets (from
+   OpenStreetMap, via the [Overpass API](https://overpass-api.de)), and
+   asks [OpenRouteService](https://openrouteservice.org) for a walking
+   route through them that favors quiet streets. My first version used
+   OpenRouteService's random round trips, which sometimes all headed
+   toward county roads when the neighborhoods were the other way; trying
+   every direction fixed that. It resizes the promising loops until one
+   hits the distance, then scores each on:
    - **Distance:** within 0.25 miles of what you asked for comes first.
    - **Public roads:** stretches on farm tracks, unmapped paths or steps
      count heavily against a loop. OpenStreetMap often marks private lanes
@@ -38,6 +41,8 @@ miles, and when I traveled I had to start over in a place I didn't know.
    - **Major roads:** each crossing of a highway or major road counts
      against it, using road data from the
      [Overpass API](https://overpass-api.de).
+   - **Repeats:** stretches you'd run twice, like an out-and-back spur,
+     count against a loop.
    - **Turns:** only real street-to-street turns count, not every hop
      between sidewalk segments and crosswalks. Past about two turns a mile,
      each extra turn costs more. The app also tries simpler loop shapes.
@@ -60,8 +65,7 @@ miles, and when I traveled I had to start over in a place I didn't know.
 
 Anyone can open the site and try it: pick any distance from 1 to 26.2
 miles and get a loop starting in Boulder, CO. Demo loops are saved ahead of
-time for every half mile, with two versions of each, so they cost nothing
-to serve. Starting anywhere else needs a password, which keeps strangers
+time for every half mile, so they cost nothing to serve. Starting anywhere else needs a password, which keeps strangers
 from using up the free routing quota.
 
 ## Privacy

@@ -8,66 +8,86 @@ import { splitState } from '../src/states.js';
 import loopHandler from '../api/loop.js';
 import unlockHandler from '../api/unlock.js';
 
-const opts = (fetchImpl, miles = 6) => ({ apiKey: 'k', start: DEMO_START, miles, startSeed: 1, fetchImpl });
+const opts = (fetchImpl, miles = 6) => ({ apiKey: 'k', start: DEMO_START, miles, startSeed: 0, fetchImpl });
+const [LON, LAT] = DEMO_START;
+const bearingOf = ([lon, lat]) => (Math.atan2((lon - LON) * Math.cos((LAT * Math.PI) / 180), lat - LAT) * 180) / Math.PI;
+const centroid = (coords) => coords.reduce((a, c) => [a[0] + c[0] / coords.length, a[1] + c[1] / coords.length], [0, 0]);
 
-// --- finding a loop ---
+// --- where loops go ---
 
-test('stops after the first round when a loop lands close', async () => {
+test('tries loops in every compass direction', async () => {
   const { impl, calls } = fakeFetch();
-  const loop = await findLoop(opts(impl));
-  assert.equal(calls.length, 6); // six loops asked for at once
-  assert.ok(Math.abs(loop.miles - 6) <= 0.25, `got ${loop.miles}`);
-  assert.equal(loop.withinTolerance, true);
+  await findLoop(opts(impl));
+  const octants = new Set(calls.map((c) => {
+    const [a, b] = [c.coordinates[1], c.coordinates.at(-2)];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return Math.round(((bearingOf(mid) + 360) % 360) / 45) % 8;
+  }));
+  assert.equal(octants.size, 8, [...octants].join());
 });
 
-test('corrects the length when a loop comes back too long', async () => {
-  // This seed always runs 30% long, so scaling the request down fixes it.
-  const { impl, calls } = fakeFetch({ fudge: () => 1.3 });
-  const loop = await findLoop(opts(impl));
-  assert.equal(calls.length, 12); // 6, then 3 adjusted + 3 new
-  assert.ok(calls[6].options.round_trip.length < calls[0].options.round_trip.length);
-  assert.equal(loop.withinTolerance, true);
+test('every candidate starts and finishes at the start point', async () => {
+  const { impl, calls } = fakeFetch();
+  await findLoop(opts(impl));
+  for (const c of calls) {
+    assert.deepEqual(c.coordinates[0], DEMO_START);
+    assert.deepEqual(c.coordinates.at(-1), DEMO_START);
+  }
 });
 
-test('keeps adjusting when the routing service responds unevenly', async () => {
-  // Each seed answers a curve that a single correction overshoots, the
-  // kind of miss that left a 3.5 mi request at 3.14.
-  const { impl } = fakeFetch({ fudge: (seed, n) => 0.75 + 0.002 * n + 0.01 * (seed % 4) });
-  const curved = async (url, init) => {
-    const body = JSON.parse(init.body);
-    const L = body.options.round_trip.length;
-    body.options.round_trip.length = L * (L / (3.5 * 1609.344)) ** 0.6; // nonlinear response
-    return impl(url, { ...init, body: JSON.stringify(body) });
-  };
-  const loop = await findLoop({ ...opts(curved, 3.5) });
+test('heads for the neighborhoods when busy roads lie the other way', async () => {
+  // North of the start: busy roads with no sidewalk. South: residential.
+  const typeAt = (lon, lat) => (lat > LAT + 0.004 ? 2 : 3);
+  const { impl } = fakeFetch({ typeAt });
+  const loop = await findLoop(opts(impl, 5));
+  assert.ok(centroid(loop.coords)[1] < LAT, 'loop should sit south of the start');
+  assert.equal(loop.quality.noSidewalkMiles, 0);
+});
+
+test('stays off farm tracks when there is a cleaner direction', async () => {
+  const typeAt = (lon) => (lon > LON + 0.004 ? 5 : 3); // tracks to the east
+  const { impl } = fakeFetch({ typeAt });
+  const loop = await findLoop(opts(impl, 5));
+  assert.equal(loop.quality.questionableMiles, 0);
+});
+
+test('puts corners on residential streets', async () => {
+  // A dense cluster of residential streets about a mile southwest.
+  const cluster = Array.from({ length: 40 }, (_, i) => [LON - 0.02 + (i % 8) * 0.0008, LAT - 0.015 + Math.floor(i / 8) * 0.0008]);
+  const { impl, calls } = fakeFetch({ residential: cluster });
+  await findLoop(opts(impl, 5));
+  const asked = calls.flatMap((c) => c.coordinates.slice(1, -1));
+  assert.ok(asked.some((p) => cluster.some((r) => r[0] === p[0] && r[1] === p[1])));
+});
+
+test('resizes loops until one hits the distance', async () => {
+  const { impl, calls } = fakeFetch({ distanceFactor: 1.7 }); // streets much twistier than the first guess
+  const loop = await findLoop(opts(impl));
   assert.equal(loop.withinTolerance, true, `got ${loop.miles}`);
+  assert.ok(calls.length > 8 && calls.length <= 18, `${calls.length} requests`);
 });
 
 test('gives back the closest loop, flagged, when nothing lands in range', async () => {
-  // A start where every loop comes back about 9 miles, whatever we ask for.
-  const { impl, calls } = fakeFetch();
-  const stuck = (url, init) => {
-    const body = JSON.parse(init.body);
-    body.options.round_trip.length = 9 * 1609.344;
-    return impl(url, { ...init, body: JSON.stringify(body) });
+  // Every route comes back 9 miles, whatever its size.
+  const { impl } = fakeFetch();
+  const stuck = async (url, init) => {
+    const res = await impl(url, init);
+    if (String(url).includes('overpass')) return res;
+    const data = await res.json();
+    data.features[0].properties.summary.distance = 9 * 1609.344;
+    return { ...res, json: async () => data };
   };
   const loop = await findLoop(opts(stuck));
-  assert.equal(calls.length, 18); // 6 + 6 + 4 + 2
   assert.equal(loop.withinTolerance, false);
 });
 
-test('the loop starts where it was asked to', async () => {
-  const { impl, calls } = fakeFetch();
-  await findLoop(opts(impl));
-  assert.deepEqual(calls[0].coordinates[0], DEMO_START);
-});
-
-test('one failed loop does not sink the others', async () => {
+test('one failed route does not sink the others', async () => {
   const { impl } = fakeFetch();
   let n = 0;
-  const flaky = async (url, init) => (++n === 1 ? { ok: false, status: 404, json: async () => ({}) } : impl(url, init));
+  const flaky = async (url, init) =>
+    !String(url).includes('overpass') && ++n === 1 ? { ok: false, status: 404, json: async () => ({}) } : impl(url, init);
   const loop = await findLoop(opts(flaky));
-  assert.equal(loop.withinTolerance, true);
+  assert.ok(loop.coords.length > 2);
 });
 
 test('routing errors come through without the start location', async () => {
@@ -75,7 +95,21 @@ test('routing errors come through without the start location', async () => {
   await assert.rejects(findLoop(opts(impl)), (err) => err.message.includes('403') && !err.message.includes('40.01'));
 });
 
-// --- runnable loops: public roads, major roads, turns ---
+test('without road data, loops still come back', async () => {
+  const { impl } = fakeFetch({ failOverpass: true });
+  const loop = await findLoop(opts(impl));
+  assert.equal(loop.quality.crossings, null);
+  assert.ok(loop.coords.length > 2);
+});
+
+test('try another gives different loops', async () => {
+  const a = fakeFetch(), b = fakeFetch();
+  await findLoop({ ...opts(a.impl), startSeed: 0 });
+  await findLoop({ ...opts(b.impl), startSeed: 10 });
+  assert.notDeepEqual(a.calls[0].coordinates, b.calls[0].coordinates);
+});
+
+// --- what each route request asks for ---
 
 test('asks for road types and turns, and prefers quiet streets', async () => {
   const { impl, calls } = fakeFetch();
@@ -84,74 +118,22 @@ test('asks for road types and turns, and prefers quiet streets', async () => {
   assert.deepEqual(b.extra_info, ['waytype']);
   assert.equal(b.instructions, true);
   assert.equal(b.options.profile_params.weightings.quiet, 1);
+  assert.equal(b.options.round_trip, undefined);
 });
 
 test('falls back without the quiet option if the service rejects it', async () => {
   const { impl } = fakeFetch({ rejectQuiet: true });
   const loop = await findLoop(opts(impl));
-  assert.equal(loop.withinTolerance, true);
-});
-
-test('picks a loop on public streets over one that uses a farm track', async () => {
-  // Every loop hits the distance; only seed 3 stays off tracks.
-  const { impl } = fakeFetch({ shape: (seed) => (seed === 3 ? {} : { questionable: 0.2 }) });
-  const loop = await findLoop(opts(impl));
-  assert.equal(loop.seed, 3);
-  assert.equal(loop.quality.questionableMiles, 0);
-});
-
-test('sidewalk and crosswalk hops do not count as turns', async () => {
-  const { impl } = fakeFetch({ shape: () => ({ turns: 6, hops: 30 }) });
-  const loop = await findLoop(opts(impl));
-  assert.equal(loop.quality.turns, 6);
-});
-
-test('steers off busy roads with no mapped sidewalk', async () => {
-  const { impl } = fakeFetch({ shape: (seed) => (seed === 5 ? {} : { road: 0.15 }) });
-  const loop = await findLoop(opts(impl));
-  assert.equal(loop.seed, 5);
-  assert.equal(loop.quality.noSidewalkMiles, 0);
-});
-
-test('tries simpler loop shapes as well as complex ones', async () => {
-  const { impl, calls } = fakeFetch();
-  await findLoop(opts(impl));
-  const shapes = new Set(calls.map((c) => c.options.round_trip.points));
-  assert.ok(shapes.has(3) && shapes.has(4), [...shapes].join());
-});
-
-test('prefers fewer turns when everything else is equal', async () => {
-  const { impl } = fakeFetch({ shape: (seed) => ({ turns: seed === 4 ? 3 : 20, questionable: 0.01 }) });
-  const loop = await findLoop(opts(impl));
-  assert.equal(loop.seed, 4);
-  assert.equal(loop.quality.turns, 3);
-});
-
-test('a loop that misses the distance never beats one that hits it', async () => {
-  // Seed 2 is spotless but 30% long; the rest hit the distance with a track.
-  const { impl } = fakeFetch({
-    fudge: (seed) => (seed === 2 ? 1.3 : 1),
-    shape: (seed) => (seed === 2 ? {} : { questionable: 0.1 }),
-  });
-  const loop = await findLoop({ ...opts(impl), seedsToTry: 3 });
-  assert.equal(loop.withinTolerance, true);
+  assert.ok(loop.coords.length > 2);
 });
 
 test('counts crossings of major roads near the start', async () => {
-  // A north-south highway through the middle of the fake loop's east side.
-  const [lon, lat] = DEMO_START;
-  const highway = [[lon + 0.01, lat - 0.05], [lon + 0.01, lat + 0.05]];
+  // A highway running north-south just east of the start.
+  const highway = [[LON + 0.003, LAT - 0.2], [LON + 0.003, LAT + 0.2]];
   const { impl, overpassCalls } = fakeFetch({ roads: [highway] });
-  const loop = await findLoop({ ...opts(impl, 3), seedsToTry: 1, checkCrossings: true });
-  assert.equal(overpassCalls.length, 1);
-  assert.equal(loop.quality.crossings.length, 2); // out and back across it
-});
-
-test('without road data, crossings are unknown and nothing breaks', async () => {
-  const { impl } = fakeFetch();
-  const broken = (url, init) => (String(url).includes('overpass') ? Promise.reject(new Error('down')) : impl(url, init));
-  const loop = await findLoop(opts(broken));
-  assert.equal(loop.quality.crossings, null);
+  const loop = await findLoop(opts(impl, 5));
+  assert.equal(overpassCalls.length, 2); // major roads and residential streets
+  assert.equal(loop.quality.crossings.length, 0, 'should pick a loop that stays on the west side');
 });
 
 // --- editing ---

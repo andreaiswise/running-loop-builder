@@ -26,22 +26,25 @@ export function fakeLoop(home, lengthMeters, steps = 120) {
   return coords.map(([lon, lat]) => [lon0 + (lon - lon0) * s, lat0 + (lat - lat0) * s]);
 }
 
-// fudge(seed, n):    how far off the requested length a loop comes back
-// shape(seed):       { questionable: share of the loop on tracks/paths,
-//                      road: share on county/through roads, stateRoad: share
-//                      on state roads, turns: street-to-street turns,
-//                      hops: extra sidewalk/crosswalk instructions }
-// roads:             major roads the Overpass stand-in returns ([[lon, lat], ...] each)
-export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads = [], rejectQuiet = false } = {}) {
+// A stand-in for OpenRouteService and Overpass.
+//   distanceFactor   how much longer than the straight lines a route comes back
+//   typeAt(lon, lat) way type for each point (3 = street, 2 = busy road, 5 = track)
+//   roads            major roads for Overpass ([[lon, lat], ...] each)
+//   residential      residential street centers for Overpass ([lon, lat] each)
+export function fakeFetch({
+  distanceFactor = 1, typeAt = () => 3, roads = [], residential = [], failWith, rejectQuiet = false, failOverpass = false,
+} = {}) {
   const calls = [];
   const overpassCalls = [];
   const impl = async (url, init) => {
     if (String(url).includes('overpass')) {
-      overpassCalls.push(init.body);
-      return {
-        ok: true,
-        json: async () => ({ elements: roads.map((r) => ({ geometry: r.map(([lon, lat]) => ({ lon, lat })) })) }),
-      };
+      const ql = new URLSearchParams(init.body).get('data');
+      overpassCalls.push(ql);
+      if (failOverpass) throw new Error('overpass down');
+      const elements = ql.includes('residential')
+        ? residential.map(([lon, lat], id) => ({ type: 'way', id, center: { lon, lat } }))
+        : roads.map((r) => ({ geometry: r.map(([lon, lat]) => ({ lon, lat })) }));
+      return { ok: true, json: async () => ({ elements }) };
     }
     const body = JSON.parse(init.body);
     calls.push(body);
@@ -51,53 +54,14 @@ export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads
     if (rejectQuiet && body.options.profile_params) {
       return { ok: false, status: 400, json: async () => ({ error: { message: 'Parameter not supported' } }) };
     }
-    if (!body.options.round_trip) return fakeRouteThrough(body.coordinates);
-    const { length, seed } = body.options.round_trip;
-    const coords = fakeLoop(body.coordinates[0], length * fudge(seed, calls.length));
-    const { questionable = 0, turns = 6, stateRoad = 0, road = 0, hops = 0 } = shape(seed);
-    const n = coords.length - 1;
-    const waytypes = [];
-    let i = 0;
-    const add = (share, type) => {
-      const to = Math.min(n, i + Math.round(n * share));
-      if (to > i) waytypes.push([i, to, type]);
-      i = to;
-    };
-    add(questionable, 5);
-    add(stateRoad, 1);
-    add(road, 2);
-    if (i < n) waytypes.push([i, n, 3]);
-    // One named street per turn, with unnamed sidewalk hops in between that
-    // shouldn't count as turns.
-    const per = Math.max(1, Math.floor(n / (turns + 1)));
-    const steps = [{ type: 11, name: 'Street 0', way_points: [0, per] }];
-    for (let k = 1; k <= turns; k++) {
-      const at = Math.min(n, k * per);
-      for (let h = 0; h < Math.floor(hops / Math.max(turns, 1)); h++) steps.push({ type: h % 2, name: '-', way_points: [at, at] });
-      steps.push({ type: k % 2, name: `Street ${k}`, way_points: [at, Math.min(n, at + per)] });
-    }
-    steps.push({ type: 10, name: `Street ${turns}`, way_points: [n, n] });
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        features: [{
-          geometry: { coordinates: coords },
-          properties: {
-            summary: { distance: lineLength(coords) },
-            extras: { waytypes: { values: waytypes } },
-            segments: [{ steps }],
-          },
-        }],
-      }),
-    };
+    return fakeRouteThrough(body.coordinates, { distanceFactor, typeAt });
   };
   return { impl, calls, overpassCalls };
 }
 
 // A route through points in order: a slightly bent line between each pair,
 // on ordinary streets, turning at each point.
-export function fakeRouteThrough(points) {
+export function fakeRouteThrough(points, { distanceFactor = 1, typeAt = () => 3 } = {}) {
   const coords = [points[0]];
   const wayPoints = [0];
   for (let i = 1; i < points.length; i++) {
@@ -110,6 +74,14 @@ export function fakeRouteThrough(points) {
     wayPoints.push(coords.length - 1);
   }
   const n = coords.length - 1;
+  // Way types per point, merged into ranges.
+  const waytypes = [];
+  for (let i = 0; i < n; i++) {
+    const t = typeAt(coords[i][0], coords[i][1]);
+    const last = waytypes.at(-1);
+    if (last && last[2] === t && last[1] === i) last[1] = i + 1;
+    else waytypes.push([i, i + 1, t]);
+  }
   const steps = wayPoints.slice(0, -1).map((w, i) => ({ type: i ? i % 2 : 11, name: `Edit St ${i}`, way_points: [w, wayPoints[i + 1]] }));
   steps.push({ type: 10, name: steps.at(-1).name, way_points: [n, n] });
   return {
@@ -119,8 +91,8 @@ export function fakeRouteThrough(points) {
       features: [{
         geometry: { coordinates: coords },
         properties: {
-          summary: { distance: lineLength(coords) },
-          extras: { waytypes: { values: [[0, n, 3]] } },
+          summary: { distance: lineLength(coords) * distanceFactor },
+          extras: { waytypes: { values: waytypes } },
           segments: [{ steps }],
           way_points: wayPoints,
         },

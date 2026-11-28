@@ -2,8 +2,8 @@
 # and click "Run workflow". It needs a repository secret named ORS_API_KEY
 # (Settings > Secrets and variables > Actions).
 #
-# Takes about 15 to 20 minutes because it stays under the free plan's
-# request limit. When it finishes it saves the loops to the repo, and
+# Takes about 20 to 30 minutes because it stays under the free plan's
+# per-minute limit, and uses up to about half of a day's routing requests. When it finishes it saves the loops to the repo, and
 # Vercel redeploys the site on its own.
 
 name: Make demo loops
