@@ -101,14 +101,32 @@ function arrowIcon(angle) {
   });
 }
 
-const startIcon = L.divIcon({ className: '', html: '<div class="start-icon"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+// The visible dot is 22px, but the touch area is 44px so a finger can grab it.
+const startIcon = L.divIcon({ className: 'start-hit', html: '<div class="start-icon"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
+
+// The start pin. Unlocked, you can drop it by tapping the map and drag it
+// to fine-tune, as long as no loop is showing.
+const startPin = L.marker([0, 0], { icon: startIcon, keyboard: false, draggable: true });
 
 function drawStart() {
   layer.clearLayers();
-  if (!state.start) return;
-  L.marker([state.start.lat, state.start.lon], { icon: startIcon, keyboard: false }).addTo(layer);
-  map.setView([state.start.lat, state.start.lon], 15);
+  if (!state.start) return startPin.remove();
+  startPin.setLatLng([state.start.lat, state.start.lon]).addTo(map);
+  startPin.dragging[state.password && !state.coords ? 'enable' : 'disable']();
 }
+
+startPin.on('dragend', () => {
+  const { lat, lng } = startPin.getLatLng();
+  setStart({ lat, lon: lng, label: 'Pin on the map' }, { move: false });
+});
+
+map.on('click', (e) => {
+  if (!state.password || state.coords) return; // ignore taps while a loop is showing
+  setStart({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Pin on the map' }, { move: false });
+});
+
+// How close to zoom for each kind of search result.
+const ZOOM = { region: 9, county: 11, localadmin: 13, locality: 13, borough: 13, neighbourhood: 15, postalcode: 14 };
 
 function drawLoop() {
   layer.clearLayers();
@@ -119,7 +137,13 @@ function drawLoop() {
     L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
   }
   const [lon, lat] = state.coords[0];
-  L.marker([lat, lon], { icon: startIcon, keyboard: false }).addTo(layer);
+  if (state.password) {
+    startPin.setLatLng([lat, lon]).addTo(map);
+    startPin.dragging.disable();
+  } else {
+    startPin.remove();
+    L.marker([lat, lon], { icon: startIcon, keyboard: false }).addTo(layer);
+  }
   map.fitBounds(line.getBounds(), panelPadding());
 }
 
@@ -151,7 +175,11 @@ function savePassword(p) {
 
 function lock() {
   state.password = null;
+  state.start = null;
+  state.coords = null;
   savePassword(null);
+  layer.clearLayers();
+  startPin.remove();
   render();
 }
 
@@ -184,17 +212,35 @@ $('unlock-form').addEventListener('submit', async (e) => {
 
 // ---------- choosing a start ----------
 
-function setStart(start) {
+function setStart(start, { move = true } = {}) {
   state.start = start;
   state.coords = null;
-  searchTurn++;
-  showSuggestions([]);
-  $('search').value = '';
-  $('search').blur();
+  $('start-hint').textContent = 'Drag the pin to fine-tune, or tap somewhere else on the map to move it.';
   $('start-chosen').textContent = start.label;
   $('start-chosen').hidden = false;
   render();
   drawStart();
+  if (move) map.setView([start.lat, start.lon], Math.max(map.getZoom(), 16));
+}
+
+// A search result moves the map there. For a town or neighborhood you then
+// tap your exact start; for a specific address the pin drops right on it.
+function goTo(place) {
+  searchTurn++;
+  showSuggestions([]);
+  search.value = '';
+  search.blur();
+  const zoom = ZOOM[place.kind];
+  if (zoom) {
+    state.coords = null;
+    render();
+    drawStart();
+    map.setView([place.lat, place.lon], zoom);
+    $('start-hint').textContent = `Now tap the map where you want to start in ${place.label.split(',')[0]}.`;
+  } else {
+    setStart(place, { move: false });
+    map.setView([place.lat, place.lon], 17);
+  }
 }
 
 $('use-location').addEventListener('click', () => {
@@ -258,7 +304,7 @@ function showSuggestions(items, message) {
     b.textContent = r.label;
     // pointerdown fires before the box loses focus, so the tap always lands.
     b.addEventListener('pointerdown', (e) => e.preventDefault());
-    b.addEventListener('click', () => setStart(r));
+    b.addEventListener('click', () => goTo(r));
     li.append(b);
     resultsList.append(li);
   });
@@ -292,7 +338,7 @@ search.addEventListener('input', () => {
 // Return on the keyboard picks the top suggestion.
 $('search-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (suggestions[0]) setStart(suggestions[0]);
+  if (suggestions[0]) goTo(suggestions[0]);
   else if (search.value.trim().length >= 3) lookUp(search.value.trim());
 });
 
@@ -372,6 +418,14 @@ $('again').addEventListener('click', () => {
   makeLoop();
 });
 
+$('change-start').addEventListener('click', () => {
+  state.coords = null;
+  render();
+  drawStart();
+  if (state.start) map.setView([state.start.lat, state.start.lon], 16);
+  $('start-field').scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+
 $('flip').addEventListener('click', () => {
   if (!state.coords) return;
   state.coords = reverseLoop(state.coords);
@@ -434,6 +488,8 @@ function render() {
 
   const has = !!state.coords;
   $('result').hidden = !has;
+  $('change-start').hidden = !live;
+  map.getContainer().classList.toggle('picking', live && !has);
   if (has) {
     $('result-miles').textContent = `${state.miles.toFixed(2)} mi`;
     $('result-dir').textContent = `· ${direction(state.coords)}`;

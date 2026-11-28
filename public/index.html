@@ -42,9 +42,10 @@
     <section class="field" id="start-field">
       <span class="label">Start and finish</span>
       <div class="start-real" id="start-real">
+        <p class="hint" id="start-hint">Find your town, then tap the map where you want to start and finish. Drag the pin to fine-tune.</p>
         <button type="button" class="secondary" id="use-location">Use my location</button>
         <form class="search" id="search-form" role="search">
-          <input id="search" type="search" placeholder="Or start typing an address"
+          <input id="search" type="search" placeholder="Town, neighborhood or place"
             autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
             role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
         </form>
@@ -74,6 +75,7 @@
         <button type="button" class="secondary" id="flip">Flip direction</button>
         <button type="button" class="secondary" id="again">Try another</button>
       </div>
+      <button type="button" class="link change-start" id="change-start">Change start point</button>
       <button type="button" class="primary" id="share">Share GPX</button>
       <p class="fine">Sidewalks aren't checked yet. Look over the route before you run it.</p>
     </section>

@@ -81,12 +81,12 @@ test('address suggestions search the full text and favor nearby places', async (
     return {
       ok: true,
       json: async () => ({
-        features: [{ properties: { label: 'Pearl St, Boulder, CO' }, geometry: { coordinates: DEMO_START } }],
+        features: [{ properties: { label: 'Pearl St, Boulder, CO', layer: 'street' }, geometry: { coordinates: DEMO_START } }],
       }),
     };
   };
   const results = await searchAddress({ apiKey: 'k', text: 'pearl st boulder', near: { lat: 40.0176, lon: -105.2797 }, fetchImpl });
-  assert.deepEqual(results, [{ label: 'Pearl St, Boulder, CO', lon: DEMO_START[0], lat: DEMO_START[1] }]);
+  assert.deepEqual(results, [{ label: 'Pearl St, Boulder, CO', kind: 'street', lon: DEMO_START[0], lat: DEMO_START[1] }]);
 });
 
 // --- the web endpoints ---

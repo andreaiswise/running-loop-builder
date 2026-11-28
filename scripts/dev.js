@@ -27,9 +27,9 @@ if (fake) {
     if (String(url).includes('/pelias/')) {
       const text = new URL(url).searchParams.get('text').toLowerCase();
       const all = [
-        { properties: { label: 'Pearl Street Mall, Boulder, CO' }, geometry: { coordinates: [-105.2797, 40.0176] } },
-        { properties: { label: 'Pearl Street, Denver, CO' }, geometry: { coordinates: [-104.9798, 39.7120] } },
-        { properties: { label: 'Chautauqua Park, Boulder, CO' }, geometry: { coordinates: [-105.2817, 39.9990] } },
+        { properties: { label: 'Boulder, CO, USA', layer: 'locality' }, geometry: { coordinates: [-105.2705, 40.0150] } },
+        { properties: { label: 'Pearl Street Mall, Boulder, CO', layer: 'venue' }, geometry: { coordinates: [-105.2797, 40.0176] } },
+        { properties: { label: 'Chautauqua Park, Boulder, CO', layer: 'venue' }, geometry: { coordinates: [-105.2817, 39.9990] } },
       ];
       const words = text.split(/\s+/);
       const features = all.filter((f) => words.every((w) => f.properties.label.toLowerCase().includes(w)));

@@ -98,7 +98,8 @@ export async function findLoop({
   };
 }
 
-// Address suggestions as you type, limited to the US. If the page knows
+// Place suggestions as you type (towns, neighborhoods, landmarks, addresses),
+// limited to the US. If the page knows
 // roughly where you are, matches near you come first.
 export async function searchAddress({ apiKey, text, near, fetchImpl = fetch }) {
   const params = new URLSearchParams({ text, 'boundary.country': 'US' });
@@ -113,6 +114,7 @@ export async function searchAddress({ apiKey, text, near, fetchImpl = fetch }) {
   const data = await res.json();
   return (data?.features || []).slice(0, 6).map((f) => ({
     label: f.properties?.label || 'Unnamed place',
+    kind: f.properties?.layer || 'place', // address, street, locality, region...
     lon: f.geometry.coordinates[0],
     lat: f.geometry.coordinates[1],
   }));

@@ -14,7 +14,11 @@ my phone to remember where to turn.
 
 ## How it works
 
-1. Pick a start: your current location or any US address.
+1. Pick a start: use your current location, or search for a town or
+   landmark and tap the map where you want to start. Drag the pin to
+   fine-tune. (Street-address search turned out to be unreliable, since
+   OpenStreetMap is missing many US house numbers, so the pin does the
+   precise part.)
 2. Pick a distance. The app asks
    [OpenRouteService](https://openrouteservice.org), free routing built on
    OpenStreetMap, for a walking loop. Its loops often miss the requested
