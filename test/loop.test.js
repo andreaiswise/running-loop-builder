@@ -12,10 +12,10 @@ const opts = (fetchImpl, miles = 6) => ({ apiKey: 'k', start: DEMO_START, miles,
 
 // --- finding a loop ---
 
-test('accepts a loop on the first try when it lands close', async () => {
+test('stops after the first round when a loop lands close', async () => {
   const { impl, calls } = fakeFetch();
   const loop = await findLoop(opts(impl));
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 4); // four loops asked for at once
   assert.ok(Math.abs(loop.miles - 6) <= 0.25, `got ${loop.miles}`);
   assert.equal(loop.withinTolerance, true);
 });
@@ -24,16 +24,35 @@ test('corrects the length when a loop comes back too long', async () => {
   // This seed always runs 30% long, so scaling the request down fixes it.
   const { impl, calls } = fakeFetch({ fudge: () => 1.3 });
   const loop = await findLoop(opts(impl));
-  assert.equal(calls.length, 2);
-  assert.ok(calls[1].options.round_trip.length < calls[0].options.round_trip.length);
+  assert.equal(calls.length, 8);
+  assert.ok(calls[4].options.round_trip.length < calls[0].options.round_trip.length);
   assert.equal(loop.withinTolerance, true);
 });
 
+test('keeps adjusting when the routing service responds unevenly', async () => {
+  // Each seed answers a curve that a single correction overshoots, the
+  // kind of miss that left a 3.5 mi request at 3.14.
+  const { impl } = fakeFetch({ fudge: (seed, n) => 0.75 + 0.002 * n + 0.01 * (seed % 4) });
+  const curved = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const L = body.options.round_trip.length;
+    body.options.round_trip.length = L * (L / (3.5 * 1609.344)) ** 0.6; // nonlinear response
+    return impl(url, { ...init, body: JSON.stringify(body) });
+  };
+  const loop = await findLoop({ ...opts(curved, 3.5) });
+  assert.equal(loop.withinTolerance, true, `got ${loop.miles}`);
+});
+
 test('gives back the closest loop, flagged, when nothing lands in range', async () => {
-  // Misses that don't follow a pattern, so the correction can't help.
-  const { impl, calls } = fakeFetch({ fudge: (_seed, n) => (n % 2 ? 1.5 : 0.6) });
-  const loop = await findLoop(opts(impl));
-  assert.equal(calls.length, 6); // 3 seeds x 2 tries
+  // A start where every loop comes back about 9 miles, whatever we ask for.
+  const { impl, calls } = fakeFetch();
+  const stuck = (url, init) => {
+    const body = JSON.parse(init.body);
+    body.options.round_trip.length = 9 * 1609.344;
+    return impl(url, { ...init, body: JSON.stringify(body) });
+  };
+  const loop = await findLoop(opts(stuck));
+  assert.equal(calls.length, 12); // 4 + 4 + 2 + 2
   assert.equal(loop.withinTolerance, false);
 });
 
@@ -41,6 +60,14 @@ test('the loop starts where it was asked to', async () => {
   const { impl, calls } = fakeFetch();
   await findLoop(opts(impl));
   assert.deepEqual(calls[0].coordinates[0], DEMO_START);
+});
+
+test('one failed loop does not sink the others', async () => {
+  const { impl } = fakeFetch();
+  let n = 0;
+  const flaky = async (url, init) => (++n === 1 ? { ok: false, status: 404, json: async () => ({}) } : impl(url, init));
+  const loop = await findLoop(opts(flaky));
+  assert.equal(loop.withinTolerance, true);
 });
 
 test('routing errors come through without the start location', async () => {

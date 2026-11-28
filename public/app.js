@@ -52,12 +52,16 @@ L.control.attribution({ position: window.matchMedia('(min-width: 900px)').matche
 L.tileLayer(TILES.url, { maxZoom: 19, attribution: TILES.attribution }).addTo(map);
 const layer = L.layerGroup().addTo(map);
 
+// Keep the loop in the part of the map the panel doesn't cover. If the panel
+// leaves too little room, fit to a strip at least 140px tall anyway, so the
+// map zooms out to show the loop instead of zooming into one corner of it.
 function panelPadding() {
   const panel = $('panel');
+  const box = map.getSize();
   const wide = window.matchMedia('(min-width: 900px)').matches;
-  return wide
-    ? { paddingTopLeft: [panel.offsetWidth + 40, 30], paddingBottomRight: [30, 30] }
-    : { paddingTopLeft: [24, 24], paddingBottomRight: [24, panel.offsetHeight + 24] };
+  if (wide) return { paddingTopLeft: [panel.offsetWidth + 40, 30], paddingBottomRight: [30, 30] };
+  const covered = Math.min(panel.getBoundingClientRect().height, box.y - 24 - 140);
+  return { paddingTopLeft: [24, 24], paddingBottomRight: [24, Math.max(24, covered + 24)] };
 }
 
 // Evenly spaced arrows along the route, about one every half mile.
@@ -383,6 +387,7 @@ async function makeLoop({ newSeed = false } = {}) {
       state.note = '';
       if (!state.start) throw new Error('Choose where to start first.');
       const miles = Number($('miles').value);
+      state.requestedMiles = miles;
       data = await post('/api/loop', {
         lat: state.start.lat,
         lon: state.start.lon,
@@ -494,6 +499,11 @@ function render() {
     $('result-miles').textContent = `${state.miles.toFixed(2)} mi`;
     $('result-dir').textContent = `· ${direction(state.coords)}`;
     $('result-warn').hidden = state.withinTolerance;
+    if (!state.withinTolerance && state.requestedMiles) {
+      const off = Math.abs(state.miles - state.requestedMiles).toFixed(2);
+      const way = state.miles < state.requestedMiles ? 'short' : 'long';
+      $('result-warn').textContent = `${off} mi ${way} of ${state.requestedMiles} mi. Try another for a different loop.`;
+    }
     $('result-note').textContent = state.note;
     $('result-note').hidden = !state.note;
     $('share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';

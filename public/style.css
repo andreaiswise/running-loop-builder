@@ -24,6 +24,7 @@ html, body { height: 100%; margin: 0; background: var(--ground); }
   left: 0; right: 0; bottom: 0;
   z-index: 1000;
   max-height: 62vh;
+  max-height: 55dvh; /* dynamic height: accounts for Safari's toolbars */
   overflow-y: auto;
   background: var(--paper);
   border-radius: var(--radius) var(--radius) 0 0;

@@ -1,10 +1,10 @@
 // Talks to OpenRouteService (free routing and address search built on
 // OpenStreetMap). Only the server calls this, so the API key stays private.
 //
-// OpenRouteService treats a requested loop length as a rough target, so the
-// first loop can be off by a mile or more. We try a few different loops
-// ("seeds"), correct the requested length once for each, and keep the one
-// closest to the distance asked for.
+// OpenRouteService treats a requested loop length as a rough target, so a
+// loop can come back off by a mile or more. We start four different loops
+// ("seeds") at once, then keep adjusting the requested length on the most
+// promising ones until one lands within a quarter mile. At most 12 requests.
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
 import { splitState } from './states.js';
@@ -15,7 +15,7 @@ const ORS = 'https://api.heigit.org';
 
 export const DEFAULTS = {
   toleranceMiles: 0.25, // good enough if within this many miles of the target
-  seedsToTry: 3,        // how many different loops to try at most
+  seedsToTry: 4,        // how many different loops to start from
   points: 5,            // how many turning points ORS uses to shape a loop
 };
 
@@ -69,27 +69,61 @@ export async function findLoop({
 }) {
   const target = miles * METERS_PER_MILE;
   const tolerance = toleranceMiles * METERS_PER_MILE;
+  const tries = new Map(); // seed -> every loop asked for with that seed
   let best = null;
   let attempts = 0;
+  let firstError = null;
 
-  const consider = (loop) => {
-    attempts++;
-    loop.offBy = Math.abs(loop.meters - target);
-    if (!best || loop.offBy < best.offBy) best = loop;
-    return loop.offBy <= tolerance;
-  };
-
-  for (let i = 0; i < seedsToTry; i++) {
-    const seed = startSeed + i;
-    const first = await requestLoop({ apiKey, start, lengthMeters: target, seed, points, fetchImpl });
-    if (consider(first)) break;
-
-    // Scale the request by how far off it was and try the same seed again.
-    const corrected = target * (target / first.meters);
-    const second = await requestLoop({ apiKey, start, lengthMeters: corrected, seed, points, fetchImpl });
-    if (consider(second)) break;
+  // Ask for several loops at once. A seed that fails (some areas have no
+  // walkable loop for a given seed) shouldn't sink the others.
+  async function ask(requests) {
+    const settled = await Promise.allSettled(
+      requests.map(({ seed, lengthMeters }) =>
+        requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }).then((loop) => ({ ...loop, lengthMeters }))
+      )
+    );
+    for (const r of settled) {
+      attempts++;
+      if (r.status === 'rejected') {
+        firstError ??= r.reason;
+        continue;
+      }
+      const loop = r.value;
+      loop.offBy = Math.abs(loop.meters - target);
+      if (!tries.has(loop.seed)) tries.set(loop.seed, []);
+      tries.get(loop.seed).push(loop);
+      if (!best || loop.offBy < best.offBy) best = loop;
+    }
+    return best && best.offBy <= tolerance;
   }
 
+  // Next length to ask for with this seed. With two tries, draw a line
+  // through them and aim where it crosses the target; with one, scale.
+  function nextLength(seed) {
+    const list = tries.get(seed);
+    const a = list.at(-1);
+    let next = a.lengthMeters * (target / a.meters);
+    const b = list.at(-2);
+    if (b && b.meters !== a.meters) {
+      next = b.lengthMeters + ((target - b.meters) * (a.lengthMeters - b.lengthMeters)) / (a.meters - b.meters);
+    }
+    return Math.min(Math.max(next, target * 0.4), target * 2.5);
+  }
+
+  const seeds = Array.from({ length: seedsToTry }, (_, i) => startSeed + i);
+  const closest = (n) => [...tries.keys()]
+    .sort((x, y) => Math.min(...tries.get(x).map((l) => l.offBy)) - Math.min(...tries.get(y).map((l) => l.offBy)))
+    .slice(0, n);
+
+  // Round 1: several different loops at the target length.
+  let done = await ask(seeds.map((seed) => ({ seed, lengthMeters: target })));
+  // Rounds 2 to 4: keep adjusting the most promising loops, fewer each round.
+  for (const keep of [seedsToTry, 2, 2]) {
+    if (done || !tries.size) break;
+    done = await ask(closest(keep).map((seed) => ({ seed, lengthMeters: nextLength(seed) })));
+  }
+
+  if (!best) throw firstError || new Error('OpenRouteService returned no usable route');
   return {
     coords: best.coords,
     miles: Number((best.meters / METERS_PER_MILE).toFixed(2)),
