@@ -1,0 +1,84 @@
+// Runs the site on your computer at http://localhost:3000
+//
+//   npm run dev              real routing; needs ORS_API_KEY and SITE_PASSWORD in .env
+//   npm run dev -- --fake    made-up loops, no keys needed (password: test)
+
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { readFileSync, existsSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+
+const fake = process.argv.includes('--fake');
+
+if (existsSync('.env')) {
+  for (const line of readFileSync('.env', 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
+}
+
+if (fake) {
+  process.env.SITE_PASSWORD = 'test';
+  process.env.ORS_API_KEY = 'fake';
+  const { fakeFetch } = await import('../test/helpers.js');
+  const loops = fakeFetch({ fudge: () => 1.15 }).impl;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/geocode/')) {
+      return {
+        ok: true,
+        json: async () => ({
+          features: [
+            { properties: { label: 'Pearl Street Mall, Boulder, CO' }, geometry: { coordinates: [-105.2797, 40.0176] } },
+            { properties: { label: 'Chautauqua Park, Boulder, CO' }, geometry: { coordinates: [-105.2817, 39.9990] } },
+          ],
+        }),
+      };
+    }
+    if (String(url).includes('openrouteservice')) return loops(url, init);
+    return realFetch(url, init);
+  };
+}
+
+const handlers = {
+  '/api/loop': (await import('../api/loop.js')).default,
+  '/api/geocode': (await import('../api/geocode.js')).default,
+  '/api/unlock': (await import('../api/unlock.js')).default,
+};
+
+const TYPES = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.png': 'image/png', '.webmanifest': 'application/manifest+json',
+};
+
+// Minimal stand-in for Vercel's request and response helpers.
+function vercelRes(res) {
+  return {
+    status(code) { res.statusCode = code; return this; },
+    setHeader(k, v) { res.setHeader(k, v); },
+    json(body) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); return this; },
+  };
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const handler = handlers[url.pathname];
+  if (handler) {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    let body = {};
+    try { body = raw ? JSON.parse(raw) : {}; } catch {}
+    req.body = body;
+    req.query = Object.fromEntries(url.searchParams);
+    return handler(req, vercelRes(res));
+  }
+  const path = normalize(url.pathname === '/' ? '/index.html' : url.pathname).replace(/^(\.\.[/\\])+/, '');
+  try {
+    const file = await readFile(join('public', path));
+    res.setHeader('Content-Type', TYPES[extname(path)] || 'application/octet-stream');
+    res.end(file);
+  } catch {
+    res.statusCode = 404;
+    res.end('Not found');
+  }
+}).listen(3000, () => console.log(`http://localhost:3000${fake ? '  (fake routing, password: test)' : ''}`));

@@ -1,0 +1,131 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { findLoop, searchAddress } from '../src/ors.js';
+import { direction, reverseLoop, METERS_PER_MILE } from '../public/lib/geo.js';
+import { toGpx } from '../public/lib/gpx.js';
+import { DEMO_START, fakeFetch } from './helpers.js';
+import loopHandler from '../api/loop.js';
+import unlockHandler from '../api/unlock.js';
+
+const opts = (fetchImpl, miles = 6) => ({ apiKey: 'k', start: DEMO_START, miles, startSeed: 1, fetchImpl });
+
+// --- finding a loop ---
+
+test('accepts a loop on the first try when it lands close', async () => {
+  const { impl, calls } = fakeFetch();
+  const loop = await findLoop(opts(impl));
+  assert.equal(calls.length, 1);
+  assert.ok(Math.abs(loop.miles - 6) <= 0.25, `got ${loop.miles}`);
+  assert.equal(loop.withinTolerance, true);
+});
+
+test('corrects the length when a loop comes back too long', async () => {
+  // This seed always runs 30% long, so scaling the request down fixes it.
+  const { impl, calls } = fakeFetch({ fudge: () => 1.3 });
+  const loop = await findLoop(opts(impl));
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].options.round_trip.length < calls[0].options.round_trip.length);
+  assert.equal(loop.withinTolerance, true);
+});
+
+test('gives back the closest loop, flagged, when nothing lands in range', async () => {
+  // Misses that don't follow a pattern, so the correction can't help.
+  const { impl, calls } = fakeFetch({ fudge: (_seed, n) => (n % 2 ? 1.5 : 0.6) });
+  const loop = await findLoop(opts(impl));
+  assert.equal(calls.length, 6); // 3 seeds x 2 tries
+  assert.equal(loop.withinTolerance, false);
+});
+
+test('the loop starts where it was asked to', async () => {
+  const { impl, calls } = fakeFetch();
+  await findLoop(opts(impl));
+  assert.deepEqual(calls[0].coordinates[0], DEMO_START);
+});
+
+test('routing errors come through without the start location', async () => {
+  const { impl } = fakeFetch({ failWith: 403 });
+  await assert.rejects(findLoop(opts(impl)), (err) => err.message.includes('403') && !err.message.includes('40.01'));
+});
+
+// --- shared helpers the web page also uses ---
+
+test('flipping keeps the start at both ends and swaps direction', async () => {
+  const { impl } = fakeFetch();
+  const loop = await findLoop(opts(impl, 3));
+  const flipped = reverseLoop(loop.coords);
+  assert.deepEqual(flipped[0], loop.coords.at(-1));
+  assert.deepEqual(flipped.at(-1), loop.coords[0]);
+  assert.notEqual(direction(loop.coords), direction(flipped));
+});
+
+test('GPX has every point and escapes the name', () => {
+  const coords = [[-105.1, 40.1], [-105.2, 40.2], [-105.1, 40.1]];
+  const gpx = toGpx(coords, 'A & B <loop>');
+  assert.equal((gpx.match(/<trkpt /g) || []).length, 3);
+  assert.ok(gpx.includes('A &amp; B &lt;loop&gt;'));
+});
+
+test('miles conversion sanity check', () => {
+  assert.equal(Math.round(METERS_PER_MILE), 1609);
+});
+
+// --- address search ---
+
+test('address search returns label and coordinates', async () => {
+  const fetchImpl = async (url) => {
+    assert.ok(url.includes('boundary.country=US'));
+    return {
+      ok: true,
+      json: async () => ({
+        features: [{ properties: { label: 'Pearl St, Boulder, CO' }, geometry: { coordinates: DEMO_START } }],
+      }),
+    };
+  };
+  const results = await searchAddress({ apiKey: 'k', text: 'pearl st boulder', fetchImpl });
+  assert.deepEqual(results, [{ label: 'Pearl St, Boulder, CO', lon: DEMO_START[0], lat: DEMO_START[1] }]);
+});
+
+// --- the web endpoints ---
+
+function fakeRes() {
+  return {
+    statusCode: 0, body: null, headers: {},
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.body = b; return this; },
+    setHeader(k, v) { this.headers[k] = v; },
+  };
+}
+
+process.env.SITE_PASSWORD = 'right-password';
+process.env.ORS_API_KEY = 'k';
+
+test('unlock accepts the right password and rejects others', () => {
+  const good = fakeRes();
+  unlockHandler({ method: 'POST', headers: { 'x-password': 'right-password' } }, good);
+  assert.equal(good.statusCode, 200);
+  const bad = fakeRes();
+  unlockHandler({ method: 'POST', headers: { 'x-password': 'nope' } }, bad);
+  assert.equal(bad.statusCode, 401);
+});
+
+test('loop endpoint refuses requests without the password', async () => {
+  const res = fakeRes();
+  await loopHandler({ method: 'POST', headers: {}, body: { lat: 40, lon: -105, miles: 6 } }, res);
+  assert.equal(res.statusCode, 401);
+});
+
+test('loop endpoint rejects a missing start point and a silly distance', async () => {
+  const headers = { 'x-password': 'right-password' };
+  const noStart = fakeRes();
+  await loopHandler({ method: 'POST', headers, body: { miles: 6 } }, noStart);
+  assert.equal(noStart.statusCode, 400);
+  const tooFar = fakeRes();
+  await loopHandler({ method: 'POST', headers, body: { lat: 40, lon: -105, miles: 100 } }, tooFar);
+  assert.equal(tooFar.statusCode, 400);
+});
+
+test('loop endpoint only answers POST, so locations never sit in a URL', async () => {
+  const res = fakeRes();
+  await loopHandler({ method: 'GET', headers: { 'x-password': 'right-password' }, query: {} }, res);
+  assert.equal(res.statusCode, 405);
+});

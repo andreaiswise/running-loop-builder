@@ -1,2 +1,94 @@
-# running-loop-builder
-Installable web app that builds running loops of an exact distance from any starting point, with direction arrows and GPX export for turn-by-turn audio navigation on your phone or watch. 
+# Loop Builder
+
+A web app that makes running loops of the distance you ask for, starting
+and ending wherever you are, with turn-by-turn directions in your earbuds.
+It installs to your phone's home screen or your desktop like an app.
+
+## The problem
+
+I'm training for a marathon without a park or track nearby, so every run
+is a loop through a neighborhood. Getting one that came out to the right
+distance meant drawing it by hand in a mapping app. When I traveled, I had
+to start over in a place I didn't know. Then mid-run I'd still be checking
+my phone to remember where to turn.
+
+## How it works
+
+1. Pick a start: your current location or any US address.
+2. Pick a distance. The app asks
+   [OpenRouteService](https://openrouteservice.org), free routing built on
+   OpenStreetMap, for a walking loop. Its loops often miss the requested
+   distance, so the app tries a few, corrects the length, and keeps the
+   closest one, aiming for within 0.25 miles.
+3. The loop appears on a map with arrows showing which way you'll run.
+   Flip it to change direction, for example to get a hill early or late.
+4. Share the GPX file to [Footpath](https://footpathapp.com), which reads
+   out turns on Apple Watch while Apple Workout records the run. On a
+   computer, the GPX downloads instead.
+
+## Demo mode and password
+
+Anyone can open the site and try it with saved sample loops in Boulder, CO.
+These come from files, so they cost nothing to serve. Making real loops
+needs a password, which keeps strangers from using up the free routing
+quota.
+
+## Privacy
+
+- The app stores no locations. Start points go to the server in the body
+  of a request, not the URL, so they don't end up in server logs, and
+  nothing is saved.
+- The password is remembered only in your own browser.
+- The demo and screenshots use a public spot in Boulder.
+
+## What it doesn't do yet
+
+- **Check for sidewalks.** OpenStreetMap's walking routes avoid highways
+  but can still use streets without sidewalks. Look over new routes before
+  running them. Local sidewalk data, starting with the Philadelphia
+  region's [DVRPC inventory](https://walk.dvrpc.org/), is the next step.
+- Offer several loops to compare.
+- Filter by hills, show where the climbs are, or count street crossings.
+- Suggest repeat laps of a shorter loop.
+
+## Run your own copy
+
+You need Node 20+, a free
+[OpenRouteService key](https://openrouteservice.org/dev/#/signup), and a free
+Vercel account.
+
+```bash
+npm test                    # runs offline
+npm run dev -- --fake       # site at localhost:3000 with made-up loops, password "test"
+cp .env.example .env        # add your key and a password, then:
+npm run dev                 # real routing on your computer
+```
+
+To put it online, import the repo into Vercel and add `ORS_API_KEY` and
+`SITE_PASSWORD` as environment variables. There's nothing to install and
+no build step.
+
+To make real demo loops instead of the placeholder shapes:
+
+```bash
+ORS_API_KEY=your-key npm run make-demo
+```
+
+Map imagery comes from OpenStreetMap's tile servers, which are meant for
+light use. If your copy gets real traffic, switch `TILES` in
+`public/app.js` to a tile provider.
+
+## How it's built
+
+- `public/` is the whole web app in plain HTML, CSS and JavaScript, with
+  [Leaflet](https://leafletjs.com) for the map. It's installable as a
+  progressive web app.
+- `api/` holds three small server functions: `loop` (make a loop),
+  `geocode` (address search) and `unlock` (check the password). They keep
+  the routing key off the page.
+- `public/lib/` holds code the server and the page share, for GPX files
+  and loop geometry.
+
+## License
+
+MIT. Leaflet is BSD-2-Clause; see `public/vendor/LEAFLET-LICENSE`.

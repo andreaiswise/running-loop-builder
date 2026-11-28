@@ -1,0 +1,112 @@
+// Talks to OpenRouteService (free routing and address search built on
+// OpenStreetMap). Only the server calls this, so the API key stays private.
+//
+// OpenRouteService treats a requested loop length as a rough target, so the
+// first loop can be off by a mile or more. We try a few different loops
+// ("seeds"), correct the requested length once for each, and keep the one
+// closest to the distance asked for.
+
+import { METERS_PER_MILE } from '../public/lib/geo.js';
+
+const ORS = 'https://api.openrouteservice.org';
+
+export const DEFAULTS = {
+  toleranceMiles: 0.25, // good enough if within this many miles of the target
+  seedsToTry: 3,        // how many different loops to try at most
+  points: 5,            // how many turning points ORS uses to shape a loop
+};
+
+async function orsError(res) {
+  // Pass along ORS's message, never the request (which holds a location).
+  let detail = '';
+  try {
+    const body = await res.json();
+    detail = body?.error?.message || (typeof body?.error === 'string' ? body.error : '');
+  } catch {}
+  const err = new Error(`OpenRouteService error ${res.status}${detail ? `: ${detail}` : ''}`);
+  err.status = res.status;
+  return err;
+}
+
+async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }) {
+  const res = await fetchImpl(`${ORS}/v2/directions/foot-walking/geojson`, {
+    method: 'POST',
+    headers: {
+      Authorization: apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/geo+json, application/json',
+    },
+    body: JSON.stringify({
+      coordinates: [start],
+      options: { round_trip: { length: Math.round(lengthMeters), points, seed } },
+      instructions: false,
+    }),
+  });
+  if (!res.ok) throw await orsError(res);
+
+  const data = await res.json();
+  const feature = data?.features?.[0];
+  const coords = feature?.geometry?.coordinates;
+  const meters = feature?.properties?.summary?.distance;
+  if (!Array.isArray(coords) || coords.length < 2 || typeof meters !== 'number') {
+    throw new Error('OpenRouteService returned no usable route');
+  }
+  return { coords: coords.map(([lon, lat]) => [lon, lat]), meters, seed };
+}
+
+export async function findLoop({
+  apiKey,
+  start,              // [lon, lat]
+  miles,
+  startSeed = Math.floor(Math.random() * 10000),
+  toleranceMiles = DEFAULTS.toleranceMiles,
+  seedsToTry = DEFAULTS.seedsToTry,
+  points = DEFAULTS.points,
+  fetchImpl = fetch,
+}) {
+  const target = miles * METERS_PER_MILE;
+  const tolerance = toleranceMiles * METERS_PER_MILE;
+  let best = null;
+  let attempts = 0;
+
+  const consider = (loop) => {
+    attempts++;
+    loop.offBy = Math.abs(loop.meters - target);
+    if (!best || loop.offBy < best.offBy) best = loop;
+    return loop.offBy <= tolerance;
+  };
+
+  for (let i = 0; i < seedsToTry; i++) {
+    const seed = startSeed + i;
+    const first = await requestLoop({ apiKey, start, lengthMeters: target, seed, points, fetchImpl });
+    if (consider(first)) break;
+
+    // Scale the request by how far off it was and try the same seed again.
+    const corrected = target * (target / first.meters);
+    const second = await requestLoop({ apiKey, start, lengthMeters: corrected, seed, points, fetchImpl });
+    if (consider(second)) break;
+  }
+
+  return {
+    coords: best.coords,
+    miles: Number((best.meters / METERS_PER_MILE).toFixed(2)),
+    withinTolerance: best.offBy <= tolerance,
+    seed: best.seed,
+    attempts,
+  };
+}
+
+// Address search, limited to the US.
+export async function searchAddress({ apiKey, text, fetchImpl = fetch }) {
+  const params = new URLSearchParams({ text, size: '5', 'boundary.country': 'US' });
+  const res = await fetchImpl(`${ORS}/geocode/search?${params}`, {
+    headers: { Authorization: apiKey, Accept: 'application/json' },
+  });
+  if (!res.ok) throw await orsError(res);
+  const data = await res.json();
+  return (data?.features || []).map((f) => ({
+    label: f.properties?.label || 'Unnamed place',
+    lon: f.geometry.coordinates[0],
+    lat: f.geometry.coordinates[1],
+  }));
+}

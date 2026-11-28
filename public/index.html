@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Loop Builder</title>
+  <meta name="description" content="Running loops of an exact distance that start and end where you are.">
+  <meta name="theme-color" content="#1f2a44">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Loops">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="map" aria-label="Map of the loop"></div>
+
+  <main class="panel" id="panel">
+    <header class="panel-head">
+      <h1>Loop Builder</h1>
+      <span class="badge" id="mode-badge">Demo</span>
+      <button class="link" id="lock-toggle" type="button">Unlock</button>
+    </header>
+
+    <p class="demo-note" id="demo-note">
+      You're in demo mode with sample loops in Boulder, CO.
+      Unlock to make loops from anywhere.
+    </p>
+
+    <form class="unlock" id="unlock-form" hidden>
+      <label for="password">Password</label>
+      <div class="row">
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Unlock</button>
+      </div>
+      <p class="error" id="unlock-error" hidden>That password didn't work.</p>
+    </form>
+
+    <section class="field" id="start-field">
+      <span class="label">Start and finish</span>
+      <div class="start-real" id="start-real">
+        <button type="button" class="secondary" id="use-location">Use my location</button>
+        <form class="row" id="search-form">
+          <input id="search" type="search" placeholder="Or type an address" autocomplete="street-address">
+          <button type="submit" class="secondary">Find</button>
+        </form>
+        <ul class="results" id="results" hidden></ul>
+        <p class="start-chosen" id="start-chosen" hidden></p>
+      </div>
+      <p class="start-demo" id="start-demo">Pearl Street Mall, Boulder, CO</p>
+    </section>
+
+    <section class="field">
+      <label class="label" for="miles">Distance (miles)</label>
+      <div class="stepper" id="stepper-real">
+        <button type="button" class="secondary" data-step="-0.5" aria-label="Half a mile less">−</button>
+        <input id="miles" type="number" inputmode="decimal" min="0.5" max="26.2" step="0.5" value="3">
+        <button type="button" class="secondary" data-step="0.5" aria-label="Half a mile more">+</button>
+      </div>
+      <div class="chips" id="demo-distances" role="radiogroup" aria-label="Sample loop distance"></div>
+    </section>
+
+    <button type="button" class="primary" id="make">Make a loop</button>
+    <p class="error" id="make-error" hidden></p>
+
+    <section class="result" id="result" hidden>
+      <p class="result-line"><strong id="result-miles"></strong> <span id="result-dir"></span></p>
+      <p class="warn" id="result-warn" hidden>Closest we could get to your distance.</p>
+      <div class="row">
+        <button type="button" class="secondary" id="flip">Flip direction</button>
+        <button type="button" class="secondary" id="again">Try another</button>
+      </div>
+      <button type="button" class="primary" id="share">Share GPX</button>
+      <p class="fine">Sidewalks aren't checked yet. Look over the route before you run it.</p>
+    </section>
+  </main>
+
+  <script src="/vendor/leaflet.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

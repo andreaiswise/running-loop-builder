@@ -1,0 +1,16 @@
+{
+  "name": "running-loop-builder",
+  "version": "0.1.0",
+  "description": "Running loops of an exact distance from wherever you start, as an installable web app.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "make-demo": "node scripts/make-demo.js",
+    "dev": "node scripts/dev.js"
+  },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
