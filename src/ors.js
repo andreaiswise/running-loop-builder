@@ -19,7 +19,7 @@ const ORS = 'https://api.heigit.org';
 export const DEFAULTS = {
   toleranceMiles: 0.25, // good enough if within this many miles of the target
   seedsToTry: 6,        // how many different loops to start from
-  points: 5,            // how many turning points ORS uses to shape a loop
+  points: [3, 4, 3, 4, 5, 3], // turning points that shape each loop; fewer means simpler loops
 };
 
 async function orsError(res) {
@@ -101,6 +101,8 @@ export async function findLoop({
   let attempts = 0;
   let firstError = null;
   let nextSeed = startSeed;
+  // Each seed keeps the same number of shaping points across its tries.
+  const pointsFor = (seed) => (Array.isArray(points) ? points[(seed - startSeed) % points.length] : points);
 
   // Major roads near the start, fetched once while the first loops route.
   const roadsPromise = checkCrossings
@@ -116,7 +118,7 @@ export async function findLoop({
   async function ask(requests) {
     const settled = await Promise.allSettled(
       requests.map(({ seed, lengthMeters }) =>
-        requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }).then((loop) => ({ ...loop, lengthMeters }))
+        requestLoop({ apiKey, start, lengthMeters, seed, points: pointsFor(seed), fetchImpl }).then((loop) => ({ ...loop, lengthMeters }))
       )
     );
     roads ??= await roadsPromise;
@@ -183,6 +185,8 @@ export async function findLoop({
       crossings: q.crossings,                 // [[lon, lat], ...] or null if not checked
       questionable: q.questionable,           // [[fromIndex, toIndex], ...]
       questionableMiles: Number(q.questionableMiles.toFixed(2)),
+      noSidewalk: q.noSidewalk,               // [[fromIndex, toIndex], ...]
+      noSidewalkMiles: Number(q.noSidewalkMiles.toFixed(2)),
       stateRoadMiles: Number(q.stateRoadMiles.toFixed(2)),
     },
   };

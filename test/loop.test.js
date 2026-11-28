@@ -100,6 +100,26 @@ test('picks a loop on public streets over one that uses a farm track', async () 
   assert.equal(loop.quality.questionableMiles, 0);
 });
 
+test('sidewalk and crosswalk hops do not count as turns', async () => {
+  const { impl } = fakeFetch({ shape: () => ({ turns: 6, hops: 30 }) });
+  const loop = await findLoop(opts(impl));
+  assert.equal(loop.quality.turns, 6);
+});
+
+test('steers off busy roads with no mapped sidewalk', async () => {
+  const { impl } = fakeFetch({ shape: (seed) => (seed === 5 ? {} : { road: 0.15 }) });
+  const loop = await findLoop(opts(impl));
+  assert.equal(loop.seed, 5);
+  assert.equal(loop.quality.noSidewalkMiles, 0);
+});
+
+test('tries simpler loop shapes as well as complex ones', async () => {
+  const { impl, calls } = fakeFetch();
+  await findLoop(opts(impl));
+  const shapes = new Set(calls.map((c) => c.options.round_trip.points));
+  assert.ok(shapes.has(3) && shapes.has(4), [...shapes].join());
+});
+
 test('prefers fewer turns when everything else is equal', async () => {
   const { impl } = fakeFetch({ shape: (seed) => ({ turns: seed === 4 ? 3 : 20, questionable: 0.01 }) });
   const loop = await findLoop(opts(impl));

@@ -28,7 +28,9 @@ export function fakeLoop(home, lengthMeters, steps = 120) {
 
 // fudge(seed, n):    how far off the requested length a loop comes back
 // shape(seed):       { questionable: share of the loop on tracks/paths,
-//                      turns, stateRoad: share on state roads }
+//                      road: share on county/through roads, stateRoad: share
+//                      on state roads, turns: street-to-street turns,
+//                      hops: extra sidewalk/crosswalk instructions }
 // roads:             major roads the Overpass stand-in returns ([[lon, lat], ...] each)
 export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads = [], rejectQuiet = false } = {}) {
   const calls = [];
@@ -51,7 +53,7 @@ export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads
     }
     const { length, seed } = body.options.round_trip;
     const coords = fakeLoop(body.coordinates[0], length * fudge(seed, calls.length));
-    const { questionable = 0, turns = 6, stateRoad = 0 } = shape(seed);
+    const { questionable = 0, turns = 6, stateRoad = 0, road = 0, hops = 0 } = shape(seed);
     const n = coords.length - 1;
     const waytypes = [];
     let i = 0;
@@ -62,8 +64,16 @@ export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads
     };
     add(questionable, 5);
     add(stateRoad, 1);
+    add(road, 2);
     if (i < n) waytypes.push([i, n, 3]);
-    const steps = [{ type: 11 }, ...Array.from({ length: turns }, (_, k) => ({ type: k % 2 })), { type: 10 }];
+    // One named street per turn, with unnamed sidewalk hops in between that
+    // shouldn't count as turns.
+    const steps = [{ type: 11, name: 'Street 0' }];
+    for (let k = 1; k <= turns; k++) {
+      for (let h = 0; h < Math.floor(hops / Math.max(turns, 1)); h++) steps.push({ type: h % 2, name: '-' });
+      steps.push({ type: k % 2, name: `Street ${k}` });
+    }
+    steps.push({ type: 10, name: `Street ${turns}` });
     return {
       ok: true,
       status: 200,

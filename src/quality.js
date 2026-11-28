@@ -15,9 +15,31 @@ export const WAYTYPE = {
 // tracks, unclassified paths, steps, construction, and anything unknown.
 const QUESTIONABLE = new Set([WAYTYPE.UNKNOWN, WAYTYPE.PATH, WAYTYPE.TRACK, WAYTYPE.STEPS, WAYTYPE.CONSTRUCTION]);
 
-// Turn instruction types that count as a real turn (not slight bends).
+// Roads with traffic where a runner needs a sidewalk: state roads plus
+// county and through roads. When OpenStreetMap maps a sidewalk as its own
+// path, the router uses it and the stretch shows as a footway instead, so
+// a stretch on one of these road types usually means no mapped sidewalk.
+const NEEDS_SIDEWALK = new Set([WAYTYPE.STATE_ROAD, WAYTYPE.ROAD]);
+
+// Instruction types: 6 is "straight", 10 "arrive", 11 "depart".
 // https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/instruction-types
-const TURNS = new Set([0, 1, 2, 3, 7, 9, 12, 13]); // left, right, sharp, roundabout, U-turn, keep left/right
+const NOT_A_TURN = new Set([6, 10, 11]);
+const unnamed = (name) => !name || name === '-' || /^(footway|sidewalk|crossing|path)$/i.test(name);
+
+// Turns a runner actually makes: moving from one named street onto a
+// different one. OpenRouteService also gives instructions for every hop
+// between sidewalk pieces and crosswalks along the same street; those are
+// skipped, so running straight down a street with sidewalks counts as zero.
+export function countTurns(steps) {
+  let current = null;
+  let turns = 0;
+  for (const step of steps) {
+    if (unnamed(step.name)) continue;
+    if (current !== null && step.name !== current && !NOT_A_TURN.has(step.type)) turns++;
+    current = step.name;
+  }
+  return turns;
+}
 
 function metersBetween(coords, from, to) {
   let m = 0;
@@ -87,7 +109,9 @@ export function findCrossings(coords, roads) {
 // steps:    turn instructions, each with a numeric type
 export function analyze({ coords, waytypes = [], steps = [] }, majorRoads) {
   const questionable = [];
+  const noSidewalk = [];
   let questionableMeters = 0;
+  let noSidewalkMeters = 0;
   let stateRoadMeters = 0;
   for (const [from, to, type] of waytypes) {
     const m = metersBetween(coords, from, to);
@@ -95,28 +119,46 @@ export function analyze({ coords, waytypes = [], steps = [] }, majorRoads) {
       questionable.push([from, to]);
       questionableMeters += m;
     }
+    if (NEEDS_SIDEWALK.has(type)) {
+      noSidewalk.push([from, to]);
+      noSidewalkMeters += m;
+    }
     if (type === WAYTYPE.STATE_ROAD) stateRoadMeters += m;
   }
   return {
-    turns: steps.filter((s) => TURNS.has(s.type)).length,
+    miles: metersBetween(coords, 0, coords.length - 1) / METERS_PER_MILE,
+    turns: countTurns(steps),
     questionable,                       // index ranges to mark on the map
     questionableMiles: questionableMeters / METERS_PER_MILE,
+    noSidewalk,                         // index ranges to mark on the map
+    noSidewalkMiles: noSidewalkMeters / METERS_PER_MILE,
     stateRoadMiles: stateRoadMeters / METERS_PER_MILE,
     crossings: majorRoads ? findCrossings(coords, majorRoads) : null, // null = couldn't check
   };
 }
 
-// Lower is better. Staying on public roads matters most, then not
-// crossing or running along major roads, then fewer turns.
+// About two turns a mile is a reasonable loop; past that, each turn costs more.
+const easyTurns = (q) => Math.max(4, 2 * (q.miles || 0));
+
+// Lower is better. Staying on public roads and off busy roads without
+// sidewalks matters most, then major-road crossings, then turns.
 export function qualityPenalty(q) {
+  const extraTurns = Math.max(0, q.turns - easyTurns(q));
   return (
     q.questionableMiles * 60 +
-    q.stateRoadMiles * 20 +
+    q.noSidewalkMiles * 50 +
+    q.stateRoadMiles * 30 +
     (q.crossings?.length || 0) * 8 +
-    q.turns * 0.5
+    q.turns * 0.3 +
+    extraTurns * 2
   );
 }
 
 export function isClean(q) {
-  return q.questionableMiles < 0.03 && q.stateRoadMiles < 0.06 && (q.crossings?.length || 0) === 0;
+  return (
+    q.questionableMiles < 0.03 &&
+    q.noSidewalkMiles < 0.06 &&
+    (q.crossings?.length || 0) === 0 &&
+    q.turns <= easyTurns(q)
+  );
 }

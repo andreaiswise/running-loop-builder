@@ -141,6 +141,9 @@ function drawLoop() {
   const line = L.polyline(latlngs, { color: '#1f2a44', weight: 5 }).addTo(layer);
   // Stretches on tracks or unmapped paths: dashed orange, so you can check
   // them before you run. Major-road crossings get a small warning dot.
+  for (const [from, to] of state.quality?.noSidewalk || []) {
+    L.polyline(latlngs.slice(from, to + 1), { color: '#c0262d', weight: 5 }).addTo(layer);
+  }
   for (const [from, to] of state.quality?.questionable || []) {
     L.polyline(latlngs.slice(from, to + 1), { color: '#e8792b', weight: 5, dashArray: '6 7' }).addTo(layer);
   }
@@ -410,8 +413,13 @@ $('flip').addEventListener('click', () => {
   if (!state.coords) return;
   const last = state.coords.length - 1;
   state.coords = reverseLoop(state.coords);
-  if (state.quality?.questionable) {
-    state.quality = { ...state.quality, questionable: state.quality.questionable.map(([a, b]) => [last - b, last - a]) };
+  if (state.quality) {
+    const flipRanges = (ranges) => ranges?.map(([a, b]) => [last - b, last - a]);
+    state.quality = {
+      ...state.quality,
+      questionable: flipRanges(state.quality.questionable),
+      noSidewalk: flipRanges(state.quality.noSidewalk),
+    };
   }
   render();
   drawLoop();
@@ -467,7 +475,7 @@ function qualityLine(q) {
     parts.push(n ? `${n} major-road crossing${n === 1 ? '' : 's'} (!)` : 'no major-road crossings');
   }
   if (q.questionableMiles >= 0.05) parts.push(`${q.questionableMiles.toFixed(2)} mi on paths or tracks (dashed orange)`);
-  if (q.stateRoadMiles >= 0.1) parts.push(`${q.stateRoadMiles.toFixed(2)} mi along a state road`);
+  if (q.noSidewalkMiles >= 0.05) parts.push(`${q.noSidewalkMiles.toFixed(2)} mi on busy roads with no mapped sidewalk (red)`);
   return parts.join(' · ');
 }
 

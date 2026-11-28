@@ -31,14 +31,20 @@ miles, and when I traveled I had to start over in a place I didn't know.
    - **Public roads:** stretches on farm tracks, unmapped paths or steps
      count heavily against a loop. OpenStreetMap often marks private lanes
      as ordinary paths, and an early test loop sent me across a farm.
+   - **Busy roads without sidewalks:** running along a state, county or
+     through road counts heavily against a loop unless OpenStreetMap maps
+     a sidewalk beside it. Map data misses some real sidewalks, so this
+     sometimes avoids a road that's fine, which is the safer mistake.
    - **Major roads:** each crossing of a highway or major road counts
      against it, using road data from the
-     [Overpass API](https://overpass-api.de), as does running along a
-     state road.
-   - **Turns:** fewer is better.
+     [Overpass API](https://overpass-api.de).
+   - **Turns:** only real street-to-street turns count, not every hop
+     between sidewalk segments and crosswalks. Past about two turns a mile,
+     each extra turn costs more. The app also tries simpler loop shapes.
 
-   The result shows the turn count and crossings, and marks any track or
-   path stretches that remain in dashed orange.
+   The result shows the turn count and crossings. Any remaining stretch on
+   a busy road without a mapped sidewalk shows in red, and tracks or paths
+   in dashed orange.
 3. The loop appears on a map with arrows showing which way you'll run.
    Flip it to change direction, for example to get a hill early or late.
 4. Share the GPX file to whatever you navigate with. On a phone it opens

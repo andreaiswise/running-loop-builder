@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findCrossings, analyze, isClean } from '../src/quality.js';
+import { findCrossings, analyze, isClean, countTurns, qualityPenalty } from '../src/quality.js';
 
 const square = [[0, 0], [0.01, 0], [0.01, 0.01], [0, 0.01], [0, 0]];
 
@@ -18,14 +18,39 @@ test('a divided highway counts once per crossing', () => {
   assert.equal(findCrossings(square, [north, south]).length, 2);
 });
 
-test('analyze adds up tracks, state roads and turns', () => {
+test('turns are street changes, not sidewalk and crosswalk hops', () => {
+  const steps = [
+    { type: 11, name: 'Main St' },
+    { type: 0, name: '-' }, { type: 1, name: '-' }, { type: 0, name: 'Main St' }, // crosswalk hops on Main
+    { type: 1, name: 'Oak Ave' },                                                  // real turn
+    { type: 6, name: 'Oak Avenue Extension' },                                     // renamed, straight on
+    { type: 0, name: 'Elm St' },                                                   // real turn
+    { type: 1, name: 'Main St' },                                                  // real turn
+    { type: 10, name: 'Main St' },
+  ];
+  assert.equal(countTurns(steps), 3);
+});
+
+test('analyze adds up tracks, busy roads without sidewalks, and turns', () => {
   const q = analyze(
-    { coords: square, waytypes: [[0, 1, 5], [1, 2, 1], [2, 4, 3]], steps: [{ type: 11 }, { type: 0 }, { type: 6 }, { type: 4 }, { type: 1 }, { type: 10 }] },
+    {
+      coords: square,
+      waytypes: [[0, 1, 5], [1, 2, 2], [2, 4, 3]],
+      steps: [{ type: 11, name: 'A' }, { type: 0, name: 'B' }, { type: 1, name: 'C' }, { type: 10, name: 'C' }],
+    },
     []
   );
-  assert.equal(q.turns, 2); // left and right count; straight and slight bends don't
+  assert.equal(q.turns, 2);
   assert.deepEqual(q.questionable, [[0, 1]]);
+  assert.deepEqual(q.noSidewalk, [[1, 2]]);
   assert.ok(q.questionableMiles > 0.6 && q.questionableMiles < 0.7);
-  assert.ok(q.stateRoadMiles > 0.6);
+  assert.ok(q.noSidewalkMiles > 0.6);
   assert.equal(isClean(q), false);
+});
+
+test('43 turns in 5 miles costs far more than a short stretch of busy road', () => {
+  const base = { miles: 5, questionableMiles: 0, noSidewalkMiles: 0, stateRoadMiles: 0, crossings: [] };
+  const twisty = qualityPenalty({ ...base, turns: 43 });
+  const busy = qualityPenalty({ ...base, turns: 8, noSidewalkMiles: 0.3 });
+  assert.ok(twisty > busy * 3, `${twisty} vs ${busy}`);
 });

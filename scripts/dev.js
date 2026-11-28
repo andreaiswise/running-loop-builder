@@ -25,7 +25,7 @@ if (fake) {
   // the flagged stretches and crossing dots show up.
   const loops = fakeFetch({
     fudge: () => 1.15,
-    shape: (seed) => ({ questionable: seed % 2 ? 0.08 : 0.12, turns: 7 + (seed % 5) }),
+    shape: (seed) => ({ questionable: seed % 2 ? 0.08 : 0.12, road: 0.1, turns: 7 + (seed % 5), hops: 20 }),
     roads: [[[-105.268, 39.95], [-105.268, 40.06]]],
   }).impl;
   const realFetch = globalThis.fetch;
