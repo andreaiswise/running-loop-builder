@@ -1,16 +1,19 @@
 # Loop Builder
 
-A web app that makes running loops of the distance you ask for, starting
-and ending wherever you are, with turn-by-turn directions in your earbuds.
-It installs to your phone's home screen or your desktop like an app.
+A web app that finds running loops of the exact distance you ask for,
+starting and ending wherever you are. Each loop exports as a GPX file for
+your watch or navigation app. It installs to your phone's home screen or
+your desktop like an app.
+
+Try it: [running-loop-builder.vercel.app](https://running-loop-builder.vercel.app)
 
 ## The problem
 
 I'm training for a marathon without a park or track nearby, so every run
 is a loop through a neighborhood. Getting one that came out to the right
-distance meant drawing it by hand in a mapping app. When I traveled, I had
-to start over in a place I didn't know. Then mid-run I'd still be checking
-my phone to remember where to turn.
+distance meant drawing it by hand in a mapping app and adjusting until the
+mileage worked. My training plan calls for distances like 3.5 and 6.5
+miles, and when I traveled I had to start over in a place I didn't know.
 
 ## How it works
 
@@ -22,13 +25,14 @@ my phone to remember where to turn.
 2. Pick a distance. The app asks
    [OpenRouteService](https://openrouteservice.org), free routing built on
    OpenStreetMap, for a walking loop. Its loops often miss the requested
-   distance, so the app tries a few, corrects the length, and keeps the
-   closest one, aiming for within 0.25 miles.
+   distance, so the app starts four different loops at once and keeps
+   adjusting the most promising ones until one lands within 0.25 miles.
 3. The loop appears on a map with arrows showing which way you'll run.
    Flip it to change direction, for example to get a hill early or late.
-4. Share the GPX file to [Footpath](https://footpathapp.com), which reads
-   out turns on Apple Watch while Apple Workout records the run. On a
-   computer, the GPX downloads instead.
+4. Share the GPX file to whatever you navigate with. On a phone it opens
+   the share sheet; on a computer it downloads. GPX is the standard route
+   format, so it works with apps like [Footpath](https://footpathapp.com),
+   komoot and WorkOutDoors, and with Garmin and other GPS watches.
 
 ## Demo mode and password
 
@@ -45,6 +49,16 @@ from using up the free routing quota.
   nothing is saved.
 - The password is remembered only in your own browser.
 - The demo and screenshots use a public spot in Boulder.
+
+## What I decided not to build
+
+**Spoken turn-by-turn directions.** I wanted turns announced in my earbuds
+without paying for a navigation app. A website can't do this well on an
+iPhone: iOS stops giving websites your location once the screen locks,
+which is a deliberate privacy and battery choice. The workarounds were
+keeping the screen on in a pocket or depending on an undocumented audio
+loophole. I kept the app focused on finding the route and left navigation
+to apps built for it.
 
 ## What it doesn't do yet
 
