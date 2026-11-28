@@ -24,7 +24,7 @@ if (fake) {
   const loops = fakeFetch({ fudge: () => 1.15 }).impl;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    if (String(url).includes('/geocode/')) {
+    if (String(url).includes('/pelias/')) {
       return {
         ok: true,
         json: async () => ({
@@ -35,7 +35,7 @@ if (fake) {
         }),
       };
     }
-    if (String(url).includes('openrouteservice')) return loops(url, init);
+    if (String(url).includes('api.heigit.org')) return loops(url, init);
     return realFetch(url, init);
   };
 }

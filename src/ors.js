@@ -8,7 +8,9 @@
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
 
-const ORS = 'https://api.openrouteservice.org';
+// OpenRouteService moved to api.heigit.org in November 2026; the old
+// api.openrouteservice.org address no longer works.
+const ORS = 'https://api.heigit.org';
 
 export const DEFAULTS = {
   toleranceMiles: 0.25, // good enough if within this many miles of the target
@@ -29,7 +31,7 @@ async function orsError(res) {
 }
 
 async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }) {
-  const res = await fetchImpl(`${ORS}/v2/directions/foot-walking/geojson`, {
+  const res = await fetchImpl(`${ORS}/openrouteservice/v2/directions/foot-walking/geojson`, {
     method: 'POST',
     headers: {
       Authorization: apiKey,
@@ -99,7 +101,7 @@ export async function findLoop({
 // Address search, limited to the US.
 export async function searchAddress({ apiKey, text, fetchImpl = fetch }) {
   const params = new URLSearchParams({ text, size: '5', 'boundary.country': 'US' });
-  const res = await fetchImpl(`${ORS}/geocode/search?${params}`, {
+  const res = await fetchImpl(`${ORS}/pelias/v1/search?${params}`, {
     headers: { Authorization: apiKey, Accept: 'application/json' },
   });
   if (!res.ok) throw await orsError(res);
