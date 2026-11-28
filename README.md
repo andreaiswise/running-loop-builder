@@ -28,10 +28,11 @@ my phone to remember where to turn.
 
 ## Demo mode and password
 
-Anyone can open the site and try it with saved sample loops in Boulder, CO.
-These come from files, so they cost nothing to serve. Making real loops
-needs a password, which keeps strangers from using up the free routing
-quota.
+Anyone can open the site and try it: pick any distance from 1 to 26.2
+miles and get a loop starting in Boulder, CO. Demo loops are saved ahead of
+time for every half mile, with two versions of each, so they cost nothing
+to serve. Starting anywhere else needs a password, which keeps strangers
+from using up the free routing quota.
 
 ## Privacy
 
@@ -68,11 +69,11 @@ To put it online, import the repo into Vercel and add `ORS_API_KEY` and
 `SITE_PASSWORD` as environment variables. There's nothing to install and
 no build step.
 
-To make real demo loops instead of the placeholder shapes:
-
-```bash
-ORS_API_KEY=your-key npm run make-demo
-```
+To make the demo loops, add your OpenRouteService key as a repository
+secret named `ORS_API_KEY` (Settings > Secrets and variables > Actions),
+then run **Make demo loops** from the Actions tab. It takes 15 to 20
+minutes and saves the loops to the repo. You can also run
+`ORS_API_KEY=your-key npm run make-demo` on your own computer.
 
 Map imagery comes from OpenStreetMap's tile servers, which are meant for
 light use. If your copy gets real traffic, switch `TILES` in

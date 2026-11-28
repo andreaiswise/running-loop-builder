@@ -1,0 +1,49 @@
+# The "Make demo loops" button. Go to the Actions tab, pick this workflow,
+# and click "Run workflow". It needs a repository secret named ORS_API_KEY
+# (Settings > Secrets and variables > Actions).
+#
+# Takes about 15 to 20 minutes because it stays under the free plan's
+# request limit. When it finishes it saves the loops to the repo, and
+# Vercel redeploys the site on its own.
+
+name: Make demo loops
+
+on:
+  workflow_dispatch:
+    inputs:
+      only_missing:
+        description: "Only make distances that don't have a loop yet"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Make loops
+        env:
+          ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
+        run: node scripts/make-demo.js
+        if: ${{ !inputs.only_missing }}
+      - name: Make missing loops
+        env:
+          ORS_API_KEY: ${{ secrets.ORS_API_KEY }}
+        run: node scripts/make-demo.js --only-missing
+        if: ${{ inputs.only_missing }}
+      - name: Save to the repo
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/demo
+          git diff --cached --quiet && echo "Nothing new to save" && exit 0
+          git commit -m "Update demo loops"
+          git push

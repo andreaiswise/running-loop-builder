@@ -12,10 +12,22 @@ const TILES = {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 };
 
+// Demo mode uses saved loops from Boulder, CO in half-mile steps
+// (see scripts/make-demo.js), so visitors never use the routing quota.
 const DEMO = {
   start: { lat: 40.0176, lon: -105.2797 },
-  distances: [3, 6, 10],
+  distances: [],
 };
+fetch('/demo/index.json')
+  .then((r) => r.json())
+  .then((d) => { DEMO.distances = d.distances || []; })
+  .catch(() => {});
+
+// Closest saved demo distance to what was typed.
+function demoDistance(typed) {
+  if (!DEMO.distances.length) return null;
+  return DEMO.distances.reduce((best, d) => (Math.abs(d - typed) < Math.abs(best - typed) ? d : best));
+}
 
 const PASSWORD_KEY = 'loop-builder-password';
 const $ = (id) => document.getElementById(id);
@@ -27,7 +39,8 @@ const state = {
   miles: null,
   withinTolerance: true,
   seed: null,
-  demoMiles: DEMO.distances[0],
+  demoVariant: 0,
+  note: '',
 };
 
 // ---------- map ----------
@@ -242,23 +255,6 @@ for (const b of document.querySelectorAll('[data-step]')) {
   });
 }
 
-function renderDemoChips() {
-  const wrap = $('demo-distances');
-  wrap.innerHTML = '';
-  for (const mi of DEMO.distances) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(mi === state.demoMiles));
-    b.textContent = `${mi} mi`;
-    b.addEventListener('click', () => {
-      state.demoMiles = mi;
-      renderDemoChips();
-    });
-    wrap.append(b);
-  }
-}
-
 // ---------- making a loop ----------
 
 async function makeLoop({ newSeed = false } = {}) {
@@ -269,10 +265,17 @@ async function makeLoop({ newSeed = false } = {}) {
   try {
     let data;
     if (!state.password) {
-      const res = await fetch(`/demo/loop-${state.demoMiles}.json`);
-      if (!res.ok) throw new Error('Sample loop is missing');
-      data = await res.json();
+      const typed = Number($('miles').value);
+      const mi = demoDistance(typed);
+      if (mi == null) throw new Error('Demo loops are still loading. Try again in a moment.');
+      const res = await fetch(`/demo/loop-${mi}.json`);
+      if (!res.ok) throw new Error('That demo loop is missing.');
+      const saved = await res.json();
+      const variant = saved.variants[state.demoVariant % saved.variants.length];
+      data = { ...variant, seed: null };
+      state.note = mi !== typed ? `The demo has loops in half-mile steps, so this is the ${mi} mi loop.` : '';
     } else {
+      state.note = '';
       if (!state.start) throw new Error('Choose where to start first.');
       const miles = Number($('miles').value);
       data = await post('/api/loop', {
@@ -296,17 +299,18 @@ async function makeLoop({ newSeed = false } = {}) {
   }
 }
 
-$('make').addEventListener('click', () => makeLoop({ newSeed: true }));
+$('make').addEventListener('click', () => {
+  state.demoVariant = 0;
+  makeLoop({ newSeed: true });
+});
 $('again').addEventListener('click', () => {
   if (!state.password) {
-    // Demo: step to the next sample distance.
-    const i = DEMO.distances.indexOf(state.demoMiles);
-    state.demoMiles = DEMO.distances[(i + 1) % DEMO.distances.length];
-    renderDemoChips();
-  } else if (state.seed != null) {
-    state.seed += 10; // jump past the seeds already tried
+    state.demoVariant += 1; // each demo distance has more than one saved loop
+    return makeLoop();
   }
-  makeLoop({ newSeed: !state.password ? false : state.seed == null });
+  if (state.seed == null) return makeLoop({ newSeed: true });
+  state.seed += 10; // jump past the seeds already tried
+  makeLoop();
 });
 
 $('flip').addEventListener('click', () => {
@@ -366,8 +370,6 @@ function render() {
   $('demo-note').hidden = live;
   $('start-real').hidden = !live;
   $('start-demo').hidden = live;
-  $('stepper-real').hidden = !live;
-  $('demo-distances').hidden = live;
   $('make').textContent = 'Make a loop';
   $('make').disabled = live && !state.start;
 
@@ -377,11 +379,12 @@ function render() {
     $('result-miles').textContent = `${state.miles.toFixed(2)} mi`;
     $('result-dir').textContent = `· ${direction(state.coords)}`;
     $('result-warn').hidden = state.withinTolerance;
+    $('result-note').textContent = state.note;
+    $('result-note').hidden = !state.note;
     $('share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';
   }
 }
 
-renderDemoChips();
 render();
 if (!state.password) {
   map.setView([DEMO.start.lat, DEMO.start.lon], 14);
