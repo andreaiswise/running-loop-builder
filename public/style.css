@@ -101,6 +101,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .result { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
 .result .row > button { flex: 1; }
 .result-line { margin: 0; font-size: 1.05rem; }
+.quality { margin: -4px 0 0; font-size: 0.9rem; color: var(--navy); line-height: 1.4; }
 .result-line strong { font-size: 1.4rem; }
 #result-dir { color: var(--muted); }
 
@@ -111,6 +112,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 [hidden] { display: none !important; }
 
 /* Map markers */
+.crossing-icon {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #e8792b; color: #fff; font: 700 13px/20px sans-serif; text-align: center;
+  border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
 .arrow-icon svg { display: block; }
 .start-hit { display: flex; align-items: center; justify-content: center; }
 .start-icon {

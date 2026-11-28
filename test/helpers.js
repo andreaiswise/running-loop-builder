@@ -26,23 +26,58 @@ export function fakeLoop(home, lengthMeters, steps = 120) {
   return coords.map(([lon, lat]) => [lon0 + (lon - lon0) * s, lat0 + (lat - lat0) * s]);
 }
 
-export function fakeFetch({ fudge = () => 1, failWith } = {}) {
+// fudge(seed, n):    how far off the requested length a loop comes back
+// shape(seed):       { questionable: share of the loop on tracks/paths,
+//                      turns, stateRoad: share on state roads }
+// roads:             major roads the Overpass stand-in returns ([[lon, lat], ...] each)
+export function fakeFetch({ fudge = () => 1, failWith, shape = () => ({}), roads = [], rejectQuiet = false } = {}) {
   const calls = [];
+  const overpassCalls = [];
   const impl = async (url, init) => {
+    if (String(url).includes('overpass')) {
+      overpassCalls.push(init.body);
+      return {
+        ok: true,
+        json: async () => ({ elements: roads.map((r) => ({ geometry: r.map(([lon, lat]) => ({ lon, lat })) })) }),
+      };
+    }
     const body = JSON.parse(init.body);
     calls.push(body);
     if (failWith) {
       return { ok: false, status: failWith, json: async () => ({ error: { message: 'quota exceeded' } }) };
     }
+    if (rejectQuiet && body.options.profile_params) {
+      return { ok: false, status: 400, json: async () => ({ error: { message: 'Parameter not supported' } }) };
+    }
     const { length, seed } = body.options.round_trip;
     const coords = fakeLoop(body.coordinates[0], length * fudge(seed, calls.length));
+    const { questionable = 0, turns = 6, stateRoad = 0 } = shape(seed);
+    const n = coords.length - 1;
+    const waytypes = [];
+    let i = 0;
+    const add = (share, type) => {
+      const to = Math.min(n, i + Math.round(n * share));
+      if (to > i) waytypes.push([i, to, type]);
+      i = to;
+    };
+    add(questionable, 5);
+    add(stateRoad, 1);
+    if (i < n) waytypes.push([i, n, 3]);
+    const steps = [{ type: 11 }, ...Array.from({ length: turns }, (_, k) => ({ type: k % 2 })), { type: 10 }];
     return {
       ok: true,
       status: 200,
       json: async () => ({
-        features: [{ geometry: { coordinates: coords }, properties: { summary: { distance: lineLength(coords) } } }],
+        features: [{
+          geometry: { coordinates: coords },
+          properties: {
+            summary: { distance: lineLength(coords) },
+            extras: { waytypes: { values: waytypes } },
+            segments: [{ steps }],
+          },
+        }],
       }),
     };
   };
-  return { impl, calls };
+  return { impl, calls, overpassCalls };
 }

@@ -23,9 +23,22 @@ miles, and when I traveled I had to start over in a place I didn't know.
    precise part.)
 2. Pick a distance. The app asks
    [OpenRouteService](https://openrouteservice.org), free routing built on
-   OpenStreetMap, for a walking loop. Its loops often miss the requested
-   distance, so the app starts four different loops at once and keeps
-   adjusting the most promising ones until one lands within 0.25 miles.
+   OpenStreetMap, for walking loops that favor quiet streets. Its loops
+   often miss the requested distance and know nothing about how runnable
+   they are, so the app tries several, keeps adjusting the promising ones,
+   and scores each on:
+   - **Distance:** within 0.25 miles of what you asked for comes first.
+   - **Public roads:** stretches on farm tracks, unmapped paths or steps
+     count heavily against a loop. OpenStreetMap often marks private lanes
+     as ordinary paths, and an early test loop sent me across a farm.
+   - **Major roads:** each crossing of a highway or major road counts
+     against it, using road data from the
+     [Overpass API](https://overpass-api.de), as does running along a
+     state road.
+   - **Turns:** fewer is better.
+
+   The result shows the turn count and crossings, and marks any track or
+   path stretches that remain in dashed orange.
 3. The loop appears on a map with arrows showing which way you'll run.
    Flip it to change direction, for example to get a hill early or late.
 4. Share the GPX file to whatever you navigate with. On a phone it opens

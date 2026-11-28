@@ -105,6 +105,8 @@ function arrowIcon(angle) {
   });
 }
 
+const crossingIcon = L.divIcon({ className: '', html: '<div class="crossing-icon">!</div>', iconSize: [20, 20], iconAnchor: [10, 10] });
+
 // The visible dot is 22px, but the touch area is 44px so a finger can grab it.
 const startIcon = L.divIcon({ className: 'start-hit', html: '<div class="start-icon"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
 
@@ -137,6 +139,14 @@ function drawLoop() {
   const latlngs = state.coords.map(([lon, lat]) => [lat, lon]);
   L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(layer);
   const line = L.polyline(latlngs, { color: '#1f2a44', weight: 5 }).addTo(layer);
+  // Stretches on tracks or unmapped paths: dashed orange, so you can check
+  // them before you run. Major-road crossings get a small warning dot.
+  for (const [from, to] of state.quality?.questionable || []) {
+    L.polyline(latlngs.slice(from, to + 1), { color: '#e8792b', weight: 5, dashArray: '6 7' }).addTo(layer);
+  }
+  for (const [cLon, cLat] of state.quality?.crossings || []) {
+    L.marker([cLat, cLon], { icon: crossingIcon, keyboard: false, interactive: false }).addTo(layer);
+  }
   for (const a of arrowPoints(state.coords)) {
     L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
   }
@@ -360,6 +370,7 @@ async function makeLoop({ newSeed = false } = {}) {
       });
     }
     state.coords = data.coords;
+    state.quality = data.quality || null;
     state.miles = data.miles;
     state.withinTolerance = data.withinTolerance !== false;
     state.seed = data.seed ?? null;
@@ -397,7 +408,11 @@ $('change-start').addEventListener('click', () => {
 
 $('flip').addEventListener('click', () => {
   if (!state.coords) return;
+  const last = state.coords.length - 1;
   state.coords = reverseLoop(state.coords);
+  if (state.quality?.questionable) {
+    state.quality = { ...state.quality, questionable: state.quality.questionable.map(([a, b]) => [last - b, last - a]) };
+  }
   render();
   drawLoop();
 });
@@ -444,6 +459,18 @@ function hideError() {
   $('make-error').hidden = true;
 }
 
+function qualityLine(q) {
+  if (!q) return '';
+  const parts = [`${q.turns} turn${q.turns === 1 ? '' : 's'}`];
+  if (q.crossings) {
+    const n = q.crossings.length;
+    parts.push(n ? `${n} major-road crossing${n === 1 ? '' : 's'} (!)` : 'no major-road crossings');
+  }
+  if (q.questionableMiles >= 0.05) parts.push(`${q.questionableMiles.toFixed(2)} mi on paths or tracks (dashed orange)`);
+  if (q.stateRoadMiles >= 0.1) parts.push(`${q.stateRoadMiles.toFixed(2)} mi along a state road`);
+  return parts.join(' · ');
+}
+
 function render() {
   const live = !!state.password;
   $('mode-badge').textContent = live ? 'Unlocked' : 'Demo';
@@ -468,6 +495,8 @@ function render() {
       const way = state.miles < state.requestedMiles ? 'short' : 'long';
       $('result-warn').textContent = `${off} mi ${way} of ${state.requestedMiles} mi. Try another for a different loop.`;
     }
+    $('result-quality').textContent = qualityLine(state.quality);
+    $('result-quality').hidden = !state.quality;
     $('result-note').textContent = state.note;
     $('result-note').hidden = !state.note;
     $('share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';

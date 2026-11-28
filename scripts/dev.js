@@ -21,7 +21,13 @@ if (fake) {
   process.env.SITE_PASSWORD = 'test';
   process.env.ORS_API_KEY = 'fake';
   const { fakeFetch } = await import('../test/helpers.js');
-  const loops = fakeFetch({ fudge: () => 1.15 }).impl;
+  // Made-up loops: a bit of farm track, a few turns, and a highway nearby so
+  // the flagged stretches and crossing dots show up.
+  const loops = fakeFetch({
+    fudge: () => 1.15,
+    shape: (seed) => ({ questionable: seed % 2 ? 0.08 : 0.12, turns: 7 + (seed % 5) }),
+    roads: [[[-105.268, 39.95], [-105.268, 40.06]]],
+  }).impl;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('/pelias/')) {
@@ -46,7 +52,7 @@ if (fake) {
         }),
       };
     }
-    if (String(url).includes('api.heigit.org')) return loops(url, init);
+    if (String(url).includes('api.heigit.org') || String(url).includes('overpass')) return loops(url, init);
     return realFetch(url, init);
   };
 }

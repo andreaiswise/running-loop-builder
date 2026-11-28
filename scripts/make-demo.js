@@ -26,7 +26,8 @@ if (!placeholder && !process.env.ORS_API_KEY) {
   process.exit(1);
 }
 
-// The free plan allows 40 route requests a minute. Stay under it.
+// The free plan allows 40 route requests a minute. Stay under it. (Each
+// loop also asks the Overpass map service once for nearby major roads.)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let last = 0;
 const throttled = async (url, init) => {
@@ -55,7 +56,7 @@ for (const miles of DISTANCES) {
         startSeed: seed,
         fetchImpl,
       });
-      variants.push({ miles: loop.miles, withinTolerance: loop.withinTolerance, coords: loop.coords.map(round) });
+      variants.push({ miles: loop.miles, withinTolerance: loop.withinTolerance, quality: loop.quality, coords: loop.coords.map(round) });
     } catch (err) {
       console.error(`  ${miles} mi, seed ${seed}: ${err.message}`);
     }

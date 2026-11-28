@@ -1,13 +1,16 @@
 // Talks to OpenRouteService (free routing and address search built on
 // OpenStreetMap). Only the server calls this, so the API key stays private.
 //
-// OpenRouteService treats a requested loop length as a rough target, so a
-// loop can come back off by a mile or more. We start four different loops
-// ("seeds") at once, then keep adjusting the requested length on the most
-// promising ones until one lands within a quarter mile. At most 12 requests.
+// Finding a loop: OpenRouteService treats a requested loop length as a rough
+// target and knows nothing about how pleasant a loop is to run. So we ask
+// for several different loops ("seeds"), check each one's distance, road
+// types, major-road crossings and turns, keep adjusting the promising ones,
+// and return the best. At most 18 routing requests per loop.
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
 import { splitState } from './states.js';
+import { analyze, qualityPenalty, isClean } from './quality.js';
+import { majorRoadsAround } from './overpass.js';
 
 // OpenRouteService moved to api.heigit.org in November 2026; the old
 // api.openrouteservice.org address no longer works.
@@ -15,7 +18,7 @@ const ORS = 'https://api.heigit.org';
 
 export const DEFAULTS = {
   toleranceMiles: 0.25, // good enough if within this many miles of the target
-  seedsToTry: 4,        // how many different loops to start from
+  seedsToTry: 6,        // how many different loops to start from
   points: 5,            // how many turning points ORS uses to shape a loop
 };
 
@@ -31,20 +34,36 @@ async function orsError(res) {
   return err;
 }
 
+// Prefer quiet streets. If the service ever rejects this option, retry
+// without it instead of failing (remembered while the server stays warm).
+let quietSupported = true;
+
 async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }) {
-  const res = await fetchImpl(`${ORS}/openrouteservice/v2/directions/foot-walking/geojson`, {
-    method: 'POST',
-    headers: {
-      Authorization: apiKey,
-      'Content-Type': 'application/json',
-      Accept: 'application/geo+json, application/json',
-    },
-    body: JSON.stringify({
-      coordinates: [start],
-      options: { round_trip: { length: Math.round(lengthMeters), points, seed } },
-      instructions: false,
-    }),
-  });
+  const send = (quiet) =>
+    fetchImpl(`${ORS}/openrouteservice/v2/directions/foot-walking/geojson`, {
+      method: 'POST',
+      headers: {
+        Authorization: apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/geo+json, application/json',
+      },
+      body: JSON.stringify({
+        coordinates: [start],
+        options: {
+          round_trip: { length: Math.round(lengthMeters), points, seed },
+          avoid_features: ['steps', 'fords'],
+          ...(quiet ? { profile_params: { weightings: { quiet: 1 } } } : {}),
+        },
+        instructions: true,          // turn list, used to count turns
+        extra_info: ['waytype'],     // road type of each stretch
+      }),
+    });
+
+  let res = await send(quietSupported);
+  if (res.status === 400 && quietSupported) {
+    quietSupported = false;
+    res = await send(false);
+  }
   if (!res.ok) throw await orsError(res);
 
   const data = await res.json();
@@ -54,7 +73,14 @@ async function requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImp
   if (!Array.isArray(coords) || coords.length < 2 || typeof meters !== 'number') {
     throw new Error('OpenRouteService returned no usable route');
   }
-  return { coords: coords.map(([lon, lat]) => [lon, lat]), meters, seed };
+  const extras = feature.properties.extras || {};
+  return {
+    coords: coords.map(([lon, lat]) => [lon, lat]),
+    meters,
+    seed,
+    waytypes: (extras.waytypes || extras.waytype)?.values || [],
+    steps: (feature.properties.segments || []).flatMap((s) => s.steps || []),
+  };
 }
 
 export async function findLoop({
@@ -65,6 +91,7 @@ export async function findLoop({
   toleranceMiles = DEFAULTS.toleranceMiles,
   seedsToTry = DEFAULTS.seedsToTry,
   points = DEFAULTS.points,
+  checkCrossings = true,
   fetchImpl = fetch,
 }) {
   const target = miles * METERS_PER_MILE;
@@ -73,15 +100,26 @@ export async function findLoop({
   let best = null;
   let attempts = 0;
   let firstError = null;
+  let nextSeed = startSeed;
 
-  // Ask for several loops at once. A seed that fails (some areas have no
-  // walkable loop for a given seed) shouldn't sink the others.
+  // Major roads near the start, fetched once while the first loops route.
+  const roadsPromise = checkCrossings
+    ? majorRoadsAround({ start, radiusMeters: target / 2.5, fetchImpl })
+    : Promise.resolve(null);
+  let roads;
+
+  // Distance first: a loop outside the tolerance loses to any loop inside
+  // it. Then quality decides.
+  const score = (loop) =>
+    (loop.offBy <= tolerance ? 0 : 1000 + loop.offBy / 16) + qualityPenalty(loop.quality);
+
   async function ask(requests) {
     const settled = await Promise.allSettled(
       requests.map(({ seed, lengthMeters }) =>
         requestLoop({ apiKey, start, lengthMeters, seed, points, fetchImpl }).then((loop) => ({ ...loop, lengthMeters }))
       )
     );
+    roads ??= await roadsPromise;
     for (const r of settled) {
       attempts++;
       if (r.status === 'rejected') {
@@ -90,11 +128,13 @@ export async function findLoop({
       }
       const loop = r.value;
       loop.offBy = Math.abs(loop.meters - target);
+      loop.quality = analyze(loop, roads);
+      loop.score = score(loop);
       if (!tries.has(loop.seed)) tries.set(loop.seed, []);
       tries.get(loop.seed).push(loop);
-      if (!best || loop.offBy < best.offBy) best = loop;
+      if (!best || loop.score < best.score) best = loop;
     }
-    return best && best.offBy <= tolerance;
+    return best && best.offBy <= tolerance && isClean(best.quality);
   }
 
   // Next length to ask for with this seed. With two tries, draw a line
@@ -110,26 +150,41 @@ export async function findLoop({
     return Math.min(Math.max(next, target * 0.4), target * 2.5);
   }
 
-  const seeds = Array.from({ length: seedsToTry }, (_, i) => startSeed + i);
-  const closest = (n) => [...tries.keys()]
-    .sort((x, y) => Math.min(...tries.get(x).map((l) => l.offBy)) - Math.min(...tries.get(y).map((l) => l.offBy)))
-    .slice(0, n);
+  // Seeds whose loops look most runnable and still need their distance fixed.
+  const worthAdjusting = (n) =>
+    [...tries.keys()]
+      .filter((seed) => !tries.get(seed).some((l) => l.offBy <= tolerance))
+      .sort((x, y) => Math.min(...tries.get(x).map((l) => qualityPenalty(l.quality))) -
+                      Math.min(...tries.get(y).map((l) => qualityPenalty(l.quality))))
+      .slice(0, n);
+  const fresh = (n) => Array.from({ length: n }, () => ({ seed: nextSeed++, lengthMeters: target }));
 
   // Round 1: several different loops at the target length.
-  let done = await ask(seeds.map((seed) => ({ seed, lengthMeters: target })));
-  // Rounds 2 to 4: keep adjusting the most promising loops, fewer each round.
-  for (const keep of [seedsToTry, 2, 2]) {
+  let done = await ask(fresh(seedsToTry));
+  // Rounds 2 to 4: adjust the distance on the most runnable loops, and keep
+  // trying new shapes in case none of them is clean.
+  for (const [adjust, extra] of [[3, 3], [2, 2], [2, 0]]) {
     if (done || !tries.size) break;
-    done = await ask(closest(keep).map((seed) => ({ seed, lengthMeters: nextLength(seed) })));
+    const requests = [...worthAdjusting(adjust).map((seed) => ({ seed, lengthMeters: nextLength(seed) })), ...fresh(extra)];
+    if (!requests.length) break;
+    done = await ask(requests);
   }
 
   if (!best) throw firstError || new Error('OpenRouteService returned no usable route');
+  const q = best.quality;
   return {
     coords: best.coords,
     miles: Number((best.meters / METERS_PER_MILE).toFixed(2)),
     withinTolerance: best.offBy <= tolerance,
     seed: best.seed,
     attempts,
+    quality: {
+      turns: q.turns,
+      crossings: q.crossings,                 // [[lon, lat], ...] or null if not checked
+      questionable: q.questionable,           // [[fromIndex, toIndex], ...]
+      questionableMiles: Number(q.questionableMiles.toFixed(2)),
+      stateRoadMiles: Number(q.stateRoadMiles.toFixed(2)),
+    },
   };
 }
 
