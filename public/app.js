@@ -4,8 +4,9 @@
 
 import { direction, reverseLoop, haversine } from './lib/geo.js';
 import { toGpx } from './lib/gpx.js';
-import { splitIntoLegs, legsFromRoute, joinLegs, flipRoute, summarize } from './lib/legs.js';
+import { flipRoute, summarize } from './lib/legs.js';
 import { trimSpurs } from './lib/spurs.js';
+import { densify, erase, openEnds, gaps, connect, totalMiles, finishedLoop } from './lib/pieces.js';
 
 // Map imagery. OpenStreetMap's own tiles are fine for light personal use;
 // swap in a tile provider if the site gets real traffic.
@@ -44,10 +45,11 @@ const state = {
   demoVariant: 0,
   note: '',
   route: null,       // the loop with road types and turns, when it can be edited
-  editing: false,
+  edit: null,        // while editing: { pieces, closed } (see lib/pieces.js)
+  editHistory: [],   // earlier edit states, for Undo
+  preEdit: null,     // the loop before editing, for Cancel
+  tool: 'move',      // erase, draw or move
   edited: false,     // changed by hand since it was made
-  legs: null,        // the loop cut into pieces between edit handles
-  history: [],       // earlier versions of legs, for Undo
   busy: false,
 };
 
@@ -144,6 +146,7 @@ const ZOOM = { region: 9, county: 11, localadmin: 13, locality: 13, borough: 13,
 
 function drawLoop({ fit = true } = {}) {
   layer.clearLayers();
+  if (state.edit) return drawEditing();
   const latlngs = state.coords.map(([lon, lat]) => [lat, lon]);
   L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(layer);
   const line = L.polyline(latlngs, { color: '#1f2a44', weight: 5 }).addTo(layer);
@@ -170,7 +173,6 @@ function drawLoop({ fit = true } = {}) {
     L.marker([lat, lon], { icon: startIcon, keyboard: false }).addTo(layer);
   }
   if (fit) map.fitBounds(line.getBounds(), panelPadding());
-  drawHandles();
 }
 
 // ---------- server calls ----------
@@ -455,119 +457,251 @@ $('flip').addEventListener('click', () => {
 });
 
 // ---------- editing a loop ----------
-// Drag a white handle to move the route there; only the two stretches next
-// to it get rerouted. Drag a small handle to add a bend. Tap a white handle
-// to remove it.
+// Erase: run a finger along the part of the loop you don't want.
+// Draw: trace a new path from an open end; it snaps to real streets.
+// Move map: pan and zoom as usual.
+// The loop can't be shared until its ends meet again.
 
-const editLayer = L.layerGroup().addTo(map);
-const handleIcon = L.divIcon({ className: 'edit-hit', html: '<div class="edit-handle"></div>', iconSize: [40, 40], iconAnchor: [20, 20] });
-const ghostIcon = L.divIcon({ className: 'edit-hit', html: '<div class="edit-ghost"></div>', iconSize: [36, 36], iconAnchor: [18, 18] });
-const latLngOf = ([lon, lat]) => [lat, lon];
-const lonLatOf = (marker) => { const { lat, lng } = marker.getLatLng(); return [lng, lat]; };
+const ERASE_RADIUS = 22; // pixels around the finger
+const END_REACH = 44;    // pixels: how close a stroke must start to an open end
 
-function drawHandles() {
-  editLayer.clearLayers();
-  if (!state.editing || !state.legs) return;
-  state.legs.forEach((leg, j) => {
-    const mid = leg.coords[Math.floor(leg.coords.length / 2)];
-    const ghost = L.marker(latLngOf(mid), { icon: ghostIcon, draggable: !state.busy, keyboard: false }).addTo(editLayer);
-    ghost.on('dragend', () => editInsert(j, lonLatOf(ghost)));
-    if (j === 0) return; // the loop's start stays put
-    const handle = L.marker(latLngOf(leg.coords[0]), { icon: handleIcon, draggable: !state.busy, keyboard: false }).addTo(editLayer);
-    handle.on('dragend', () => editMove(j, lonLatOf(handle)));
-    handle.on('click', () => editRemove(j));
-  });
+const openEndIcon = L.divIcon({ className: 'edit-hit', html: '<div class="open-end"></div>', iconSize: [30, 30], iconAnchor: [15, 15] });
+const toLatLng = ([lon, lat]) => [lat, lon];
+
+function editSnapshot() {
+  return { route: state.route, coords: state.coords, quality: state.quality, miles: state.miles, edited: state.edited, withinTolerance: state.withinTolerance };
 }
 
 function startEditing() {
   if (!state.route) return;
-  state.editing = true;
-  state.legs = splitIntoLegs(state.route);
-  state.history = [];
-  render();
-  drawHandles();
-}
-
-function stopEditing() {
-  state.editing = false;
-  state.legs = null;
-  state.history = [];
-  editLayer.clearLayers();
-}
-
-function applyLegs() {
-  // An edit that drags the route down a side street and back leaves a
-  // spur; cut it out and lay the handles out again along the cleaned loop.
-  const joined = joinLegs(state.legs);
-  const cleaned = trimSpurs(joined);
-  if (cleaned.trimmed) state.legs = splitIntoLegs(cleaned);
-  state.route = cleaned.trimmed ? cleaned : joined;
-  state.coords = state.route.coords;
-  state.quality = summarize(state.route);
-  state.miles = state.quality.miles;
-  state.edited = true;
-  if (state.requestedMiles) state.withinTolerance = Math.abs(state.miles - state.requestedMiles) <= 0.25;
+  state.preEdit = editSnapshot();
+  state.edit = { pieces: [densify(state.route)], closed: true };
+  state.editHistory = [];
+  setTool('erase');
   render();
   drawLoop({ fit: false });
 }
 
-// Reroute through points, replacing `count` legs starting at `from`.
-async function reroute(points, from, count) {
-  hideError();
+function stopEditing() {
+  state.edit = null;
+  state.editHistory = [];
+  state.preEdit = null;
+  setTool('move');
+}
+
+function setTool(tool) {
+  state.tool = tool;
+  const active = state.edit && tool !== 'move';
+  map.dragging[active ? 'disable' : 'enable']();
+  map.getContainer().classList.toggle('erasing', !!state.edit && tool === 'erase');
+  map.getContainer().classList.toggle('drawing', !!state.edit && tool === 'draw');
+  for (const t of ['erase', 'draw', 'move']) $(`tool-${t}`)?.setAttribute('aria-pressed', String(state.tool === t));
+}
+
+// After every change: update the distance, and once the loop is whole
+// again, everything that depends on it (warnings, sharing).
+function applyEdit(next) {
+  state.editHistory.push(state.edit);
+  state.edit = next;
+  const finished = finishedLoop(next, state.start ? [state.start.lon, state.start.lat] : next.pieces[0].coords[0]);
+  if (finished) {
+    state.route = trimSpurs(finished);
+    state.coords = state.route.coords;
+    state.quality = summarize(state.route);
+    state.miles = state.quality.miles;
+    state.edited = true;
+    if (state.requestedMiles) state.withinTolerance = Math.abs(state.miles - state.requestedMiles) <= 0.25;
+  } else {
+    state.miles = totalMiles(next);
+  }
+  render();
+  drawLoop({ fit: false });
+}
+
+function drawEditing() {
+  const e = state.edit;
+  for (const [a, b] of gaps(e)) {
+    L.polyline([toLatLng(a), toLatLng(b)], { color: '#5d6474', weight: 3, dashArray: '4 8', interactive: false }).addTo(layer);
+  }
+  for (const p of e.pieces) {
+    const latlngs = p.coords.map(toLatLng);
+    L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(layer);
+    L.polyline(latlngs, { color: '#1f2a44', weight: 5, interactive: false }).addTo(layer);
+    for (const a of arrowPoints(p.coords)) {
+      L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
+    }
+  }
+  for (const end of openEnds(e)) {
+    L.marker(toLatLng(end.point), { icon: openEndIcon, keyboard: false, interactive: false }).addTo(layer);
+  }
+  if (state.start) startPin.setLatLng([state.start.lat, state.start.lon]).addTo(map);
+}
+
+// ----- finger strokes -----
+
+const mapEl = map.getContainer();
+let stroke = null;
+
+const screenOf = (lonlat) => map.latLngToContainerPoint(toLatLng(lonlat));
+
+function strokePoint(ev) {
+  const pt = map.mouseEventToContainerPoint(ev);
+  return { pt, lonlat: (({ lat, lng }) => [lng, lat])(map.containerPointToLatLng(pt)) };
+}
+
+mapEl.addEventListener('pointerdown', (ev) => {
+  if (!state.edit || state.tool === 'move' || state.busy || !ev.isPrimary) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  mapEl.setPointerCapture(ev.pointerId);
+  const first = strokePoint(ev);
+  stroke = { points: [first], line: L.polyline([toLatLng(first.lonlat)], strokeStyle()).addTo(layer) };
+  if (state.tool === 'erase') {
+    // Screen positions of every point, so erasing is a quick distance check.
+    stroke.screens = state.edit.pieces.map((p) => p.coords.map(screenOf));
+    stroke.erased = state.edit.pieces.map(() => new Set());
+    eraseNear(first.pt);
+  }
+}, true);
+
+mapEl.addEventListener('pointermove', (ev) => {
+  if (!stroke) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const next = strokePoint(ev);
+  const prev = stroke.points.at(-1);
+  if (state.tool === 'erase') {
+    // Fill in between finger samples so a fast swipe doesn't skip points.
+    const steps = Math.ceil(prev.pt.distanceTo(next.pt) / 6);
+    for (let k = 1; k <= steps; k++) eraseNear(prev.pt.add(next.pt.subtract(prev.pt).multiplyBy(k / steps)));
+  }
+  stroke.points.push(next);
+  stroke.line.addLatLng(toLatLng(next.lonlat));
+}, true);
+
+const endStroke = (ev) => {
+  if (!stroke) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const done = stroke;
+  stroke = null;
+  if (state.tool === 'erase') finishErase(done);
+  else finishDraw(done);
+};
+mapEl.addEventListener('pointerup', endStroke, true);
+mapEl.addEventListener('pointercancel', endStroke, true);
+
+function strokeStyle() {
+  return state.tool === 'erase'
+    ? { color: '#c0262d', weight: ERASE_RADIUS * 2, opacity: 0.25, lineCap: 'round', interactive: false }
+    : { color: '#3ccf9a', weight: 5, dashArray: '2 8', lineCap: 'round', interactive: false };
+}
+
+function eraseNear(pt) {
+  stroke.screens.forEach((pts, i) => {
+    pts.forEach((p, k) => { if (p.distanceTo(pt) <= ERASE_RADIUS) stroke.erased[i].add(k); });
+  });
+}
+
+function finishErase(done) {
+  if (!done.erased.some((set) => set.size)) return drawLoop({ fit: false });
+  const next = erase(state.edit, done.erased);
+  $('edit-status').textContent = next.pieces.length ? '' : 'You erased the whole loop. Undo to bring it back.';
+  if (!next.pieces.length) return drawLoop({ fit: false });
+  applyEdit(next);
+}
+
+// The open end nearest a screen point, if it's close enough.
+function endNear(pt) {
+  let best = null, bestD = END_REACH;
+  for (const end of openEnds(state.edit)) {
+    const d = screenOf(end.point).distanceTo(pt);
+    if (d < bestD) { best = end; bestD = d; }
+  }
+  return best;
+}
+
+async function finishDraw(done) {
+  const pts = done.points;
+  const from = endNear(pts[0].pt);
+  if (!from) {
+    $('edit-status').textContent = state.edit.closed
+      ? 'Erase part of the loop first, then draw a new path between the open ends.'
+      : 'Start drawing from one of the open ends (the hollow circles).';
+    return drawLoop({ fit: false });
+  }
+  let to = endNear(pts.at(-1).pt);
+  if (to && to.piece === from.piece && to.end === from.end) to = null;
+
+  // Points along the finger path, about every 40 pixels, for the router to
+  // pass through. The first and last are the open ends themselves.
+  const along = [];
+  let last = pts[0].pt;
+  for (const p of pts) {
+    if (p.pt.distanceTo(last) >= 40) { along.push(p.lonlat); last = p.pt; }
+  }
+  const middle = along.slice(0, 36);
+  const route = [from.point, ...middle, to ? to.point : pts.at(-1).lonlat];
+  if (route.length < 2 || (route.length === 2 && route[0] === route[1])) return drawLoop({ fit: false });
+
   state.busy = true;
-  $('edit-status').textContent = 'Rerouting…';
-  drawHandles();
+  $('edit-status').textContent = 'Snapping to streets…';
+  render();
   try {
     let r;
     try {
-      r = await post('/api/route', { points });
+      r = await post('/api/route', { points: route });
     } catch (err) {
       if (err.status !== 429) throw err;
-      // Over the per-minute limit: wait a bit and try once more.
       $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
       await new Promise((ok) => setTimeout(ok, 20000));
-      $('edit-status').textContent = 'Rerouting…';
-      r = await post('/api/route', { points });
+      r = await post('/api/route', { points: route });
     }
-    state.history.push(state.legs);
-    state.legs = [...state.legs.slice(0, from), ...legsFromRoute(r), ...state.legs.slice(from + count)];
-    state.busy = false;
-    applyLegs();
+    const drawn = densify(trimSpurs(r));
+    const result = connect(state.edit, from, to, drawn);
+    if (result.error) {
+      $('edit-status').textContent = result.error;
+      drawLoop({ fit: false });
+    } else {
+      $('edit-status').textContent = '';
+      state.busy = false;
+      applyEdit(result.state);
+    }
   } catch (err) {
-    state.busy = false;
-    showError(err.message);
-    drawHandles(); // put the dragged handle back
+    $('edit-status').textContent = err.message;
+    drawLoop({ fit: false });
   } finally {
-    $('edit-status').textContent = '';
+    state.busy = false;
     render();
   }
 }
 
-function editMove(j, p) {
-  const { legs } = state;
-  reroute([legs[j - 1].coords[0], p, legs[j].coords.at(-1)], j - 1, 2);
-}
-
-function editInsert(j, p) {
-  const { legs } = state;
-  reroute([legs[j].coords[0], p, legs[j].coords.at(-1)], j, 1);
-}
-
-function editRemove(j) {
-  const { legs } = state;
-  if (state.busy || legs.length <= 3) return;
-  reroute([legs[j - 1].coords[0], legs[j].coords.at(-1)], j - 1, 2);
-}
+// ----- edit buttons -----
 
 $('edit').addEventListener('click', startEditing);
-$('done-edit').addEventListener('click', () => {
-  stopEditing();
+for (const t of ['erase', 'draw', 'move']) $(`tool-${t}`).addEventListener('click', () => { setTool(t); render(); });
+
+$('undo').addEventListener('click', () => {
+  if (state.busy || !state.editHistory.length) return;
+  const prev = state.editHistory.pop();
+  applyEdit(prev);
+  state.editHistory.pop(); // applyEdit saved the state we just left; drop it
   render();
 });
-$('undo').addEventListener('click', () => {
-  if (state.busy || !state.history.length) return;
-  state.legs = state.history.pop();
-  applyLegs();
+
+$('done-edit').addEventListener('click', () => {
+  if (!state.edit?.closed) return;
+  stopEditing();
+  render();
+  drawLoop({ fit: false });
+});
+
+$('cancel-edit').addEventListener('click', () => {
+  if (!state.preEdit) return;
+  Object.assign(state, state.preEdit);
+  stopEditing();
+  render();
+  drawLoop({ fit: false });
 });
 
 // ---------- sharing the GPX ----------
@@ -581,7 +715,7 @@ const canShareFiles = (() => {
 })();
 
 $('share').addEventListener('click', async () => {
-  if (!state.coords) return;
+  if (!state.coords || (state.edit && !state.edit.closed)) return;
   const name = `loop-${state.miles.toFixed(2)}mi-${direction(state.coords)}`;
   const gpx = toGpx(state.coords, `${state.miles.toFixed(2)} mi loop`);
   const file = new File([gpx], `${name}.gpx`, { type: 'application/gpx+xml' });
@@ -649,23 +783,31 @@ function render() {
       const way = state.miles < state.requestedMiles ? 'short' : 'long';
       $('result-warn').textContent = `${off} mi ${way} of ${state.requestedMiles} mi. Try another for a different loop.`;
     }
-    if (state.edited && state.requestedMiles) {
+    const editing = !!state.edit;
+    const open = editing && !state.edit.closed;
+    if (state.edited && state.requestedMiles && !open) {
       const off = Math.abs(state.miles - state.requestedMiles).toFixed(2);
       const way = state.miles < state.requestedMiles ? 'under' : 'over';
-      $('result-warn').textContent = `${off} mi ${way} your ${state.requestedMiles} mi target. Drag a handle to adjust.`;
+      $('result-warn').textContent = `${off} mi ${way} your ${state.requestedMiles} mi target.`;
     }
-    const editing = state.editing;
+    if (open) {
+      $('result-dir').textContent = '· not a loop yet';
+      $('result-warn').hidden = false;
+      $('result-warn').textContent = "The loop isn't complete. Draw from one open end to the other to close it.";
+    }
     $('edit').hidden = !live || !state.route || editing;
     $('edit-bar').hidden = !editing;
-    $('undo').disabled = state.busy || !state.history.length;
+    $('undo').disabled = state.busy || !state.editHistory.length;
+    $('done-edit').disabled = state.busy || open;
     $('loop-actions').hidden = editing;
     $('change-start').hidden = !live || editing;
     $('again').hidden = !live; // demo loops are saved, one per distance
     $('result-quality').textContent = qualityLine(state.quality);
-    $('result-quality').hidden = !state.quality;
+    $('result-quality').hidden = !state.quality || open;
     $('result-note').textContent = state.note;
     $('result-note').hidden = !state.note;
-    $('share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';
+    $('share').disabled = open;
+    $('share').textContent = open ? 'Close the loop to share' : canShareFiles ? 'Share GPX' : 'Download GPX';
   }
 }
 

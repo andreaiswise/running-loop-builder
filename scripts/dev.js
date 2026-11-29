@@ -27,7 +27,7 @@ if (fake) {
   const LAT = 39.999, LON = -105.2817;
   const loops = fakeFetch({
     distanceFactor: 1,
-    spurs: true,
+
     typeAt: (lon, lat) => (lat > LAT + 0.006 ? 2 : lon > LON + 0.008 ? 5 : 3),
     roads: [[[-105.268, 39.95], [-105.268, 40.06]]],
     residential: Array.from({ length: 60 }, (_, i) => [LON - 0.02 + (i % 10) * 0.001, LAT - 0.012 + Math.floor(i / 10) * 0.001]),

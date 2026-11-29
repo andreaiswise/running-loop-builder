@@ -77,12 +77,18 @@
       </div>
       <button type="button" class="secondary" id="edit" hidden>Edit route</button>
       <div class="edit-bar" id="edit-bar" hidden>
-        <p class="hint">Drag a white handle to move the route onto a better street. Drag a small handle to add a bend. Tap a white handle to remove it.</p>
+        <div class="tools" role="group" aria-label="Editing tool">
+          <button type="button" class="tool" id="tool-erase" aria-pressed="false">Erase</button>
+          <button type="button" class="tool" id="tool-draw" aria-pressed="false">Draw</button>
+          <button type="button" class="tool" id="tool-move" aria-pressed="false">Move map</button>
+        </div>
+        <p class="hint">Erase: run your finger along the part you don't want. Draw: trace a new path from a hollow circle to the other one. It snaps to real streets.</p>
+        <p class="fine" id="edit-status" aria-live="polite"></p>
         <div class="row">
           <button type="button" class="secondary" id="undo">Undo</button>
-          <button type="button" class="secondary" id="done-edit">Done editing</button>
+          <button type="button" class="secondary" id="cancel-edit">Cancel</button>
+          <button type="button" class="secondary" id="done-edit">Done</button>
         </div>
-        <p class="fine" id="edit-status" aria-live="polite"></p>
       </div>
       <button type="button" class="link change-start" id="change-start">Change start point</button>
       <button type="button" class="primary" id="share">Share GPX</button>

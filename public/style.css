@@ -114,16 +114,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* Editing */
 .edit-bar { display: flex; flex-direction: column; gap: 8px; }
 .edit-bar .row > button { flex: 1; }
+.tools { display: flex; gap: 6px; }
+.tool {
+  flex: 1; background: var(--ground); color: var(--navy); border: 1px solid var(--line);
+}
+.tool[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
 .edit-hit { display: flex; align-items: center; justify-content: center; }
-.edit-handle {
+.open-end {
   width: 18px; height: 18px; border-radius: 50%;
-  background: #fff; border: 3px solid var(--navy);
+  background: #fff; border: 4px solid var(--mint-dark);
   box-shadow: 0 1px 4px rgba(0,0,0,0.35);
 }
-.edit-ghost {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: rgba(255,255,255,0.85); border: 2px solid var(--mint-dark);
-}
+.leaflet-container.erasing { cursor: cell; }
+.leaflet-container.drawing { cursor: crosshair; }
 
 /* Map markers */
 .crossing-icon {
