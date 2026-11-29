@@ -24,6 +24,6 @@ export default async function handler(req, res) {
     const route = await routeThrough({ apiKey: process.env.ORS_API_KEY, points: points.map(([a, b]) => [Number(a), Number(b)]) });
     return res.status(200).json(route);
   } catch (err) {
-    return res.status(502).json({ error: err.message });
+    return res.status(err.status === 429 ? 429 : 502).json({ error: err.message });
   }
 }

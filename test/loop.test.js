@@ -64,7 +64,7 @@ test('resizes loops until one hits the distance', async () => {
   const { impl, calls } = fakeFetch({ distanceFactor: 1.7 }); // streets much twistier than the first guess
   const loop = await findLoop(opts(impl));
   assert.equal(loop.withinTolerance, true, `got ${loop.miles}`);
-  assert.ok(calls.length > 8 && calls.length <= 18, `${calls.length} requests`);
+  assert.ok(calls.length > 8 && calls.length <= 14, `${calls.length} requests`);
 });
 
 test('gives back the closest loop, flagged, when nothing lands in range', async () => {
@@ -88,6 +88,11 @@ test('one failed route does not sink the others', async () => {
     !String(url).includes('overpass') && ++n === 1 ? { ok: false, status: 404, json: async () => ({}) } : impl(url, init);
   const loop = await findLoop(opts(flaky));
   assert.ok(loop.coords.length > 2);
+});
+
+test('hitting the per-minute limit gives a plain message', async () => {
+  const { impl } = fakeFetch({ failWith: 429 });
+  await assert.rejects(findLoop(opts(impl)), (err) => err.status === 429 && /Wait about a minute/.test(err.message));
 });
 
 test('routing errors come through without the start location', async () => {

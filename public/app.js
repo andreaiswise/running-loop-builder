@@ -185,7 +185,11 @@ async function post(path, body = {}) {
     lock();
     throw new Error('The password stopped working, so you are back in demo mode.');
   }
-  if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status})`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Something went wrong (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -508,7 +512,17 @@ async function reroute(points, from, count) {
   $('edit-status').textContent = 'Rerouting…';
   drawHandles();
   try {
-    const r = await post('/api/route', { points });
+    let r;
+    try {
+      r = await post('/api/route', { points });
+    } catch (err) {
+      if (err.status !== 429) throw err;
+      // Over the per-minute limit: wait a bit and try once more.
+      $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
+      await new Promise((ok) => setTimeout(ok, 20000));
+      $('edit-status').textContent = 'Rerouting…';
+      r = await post('/api/route', { points });
+    }
     state.history.push(state.legs);
     state.legs = [...state.legs.slice(0, from), ...legsFromRoute(r), ...state.legs.slice(from + count)];
     state.busy = false;

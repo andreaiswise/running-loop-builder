@@ -36,6 +36,6 @@ export default async function handler(req, res) {
     });
     return res.status(200).json({ requestedMiles: mi, ...loop });
   } catch (err) {
-    return res.status(502).json({ error: err.message });
+    return res.status(err.status === 429 ? 429 : 502).json({ error: err.message });
   }
 }

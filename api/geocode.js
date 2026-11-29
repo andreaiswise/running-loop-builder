@@ -25,6 +25,6 @@ export default async function handler(req, res) {
     const results = await searchAddress({ apiKey: process.env.ORS_API_KEY, text, near });
     return res.status(200).json({ results });
   } catch (err) {
-    return res.status(502).json({ error: err.message });
+    return res.status(err.status === 429 ? 429 : 502).json({ error: err.message });
   }
 }

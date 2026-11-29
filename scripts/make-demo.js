@@ -1,6 +1,6 @@
 // Makes the saved loops that demo mode shows, so visitors never use your
 // routing quota. Every half mile from 1 to 26, plus 26.2, one loop each.
-// Each loop can take up to 18 routing requests, so the whole set uses up to
+// Each loop can take up to 14 routing requests, so the whole set uses up to
 // about half of the free plan's 2,000 daily requests.
 //
 // Usually run by the "Make demo loops" button on GitHub (Actions tab).

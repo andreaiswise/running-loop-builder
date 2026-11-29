@@ -5,7 +5,7 @@
 // with corners on residential streets (see generate.js), route each one,
 // check its distance, road types, major-road crossings, turns and repeated
 // stretches, keep resizing the promising ones to hit the distance, and
-// return the best. At most 18 routing requests per loop.
+// return the best. At most 14 routing requests per loop.
 
 import { METERS_PER_MILE } from '../public/lib/geo.js';
 import { splitState } from './states.js';
@@ -29,7 +29,9 @@ async function orsError(res) {
     const body = await res.json();
     detail = body?.error?.message || (typeof body?.error === 'string' ? body.error : '');
   } catch {}
-  const err = new Error(`OpenRouteService error ${res.status}${detail ? `: ${detail}` : ''}`);
+  const err = res.status === 429
+    ? new Error('Too many route requests in the last minute. Wait about a minute and try again.')
+    : new Error(`OpenRouteService error ${res.status}${detail ? `: ${detail}` : ''}`);
   err.status = res.status;
   return err;
 }
@@ -176,7 +178,9 @@ export async function findLoop({
   // Round 1: every direction, at a first-guess size.
   await Promise.all(candidates.map((c) => tryLoop(c, sizeFor(c.shape, target))));
   // Rounds 2 to 4: resize the most runnable ones until one hits the distance.
-  for (const n of [4, 3, 3]) {
+  // At most 8 + 3 + 2 + 1 = 14 requests, to stay under the free plan's
+  // per-minute limit with room left for edits.
+  for (const n of [3, 2, 1]) {
     if (done()) break;
     const picks = mostRunnable(n);
     if (!picks.length) break;
