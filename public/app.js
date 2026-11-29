@@ -731,7 +731,9 @@ const canShareFiles = (() => {
 
 $('share').addEventListener('click', async () => {
   if (!state.coords || (state.edit && !state.edit.closed)) return;
-  const name = `loop-${state.miles.toFixed(2)}mi-${direction(state.coords)}`;
+  // No periods in the name except before .gpx: some importers (RunGo's, it
+  // seems) read the file type from the first period, so "3.23" broke uploads.
+  const name = `loop-${state.miles.toFixed(2).replace('.', '-')}mi-${direction(state.coords)}`;
   const gpx = toGpx(state.coords, `${state.miles.toFixed(2)} mi loop`);
   const file = new File([gpx], `${name}.gpx`, { type: 'application/gpx+xml' });
 
