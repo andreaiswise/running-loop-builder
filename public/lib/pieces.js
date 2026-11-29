@@ -42,6 +42,10 @@ const piece = (route, a, b) => cutAt(route, [a, b])[0];
 
 // Remove the erased points (one Set of indices per piece). Returns the new
 // edit state { pieces, closed }.
+//
+// Only the longest remaining piece is kept. Erasing two parts of a loop
+// erases everything between them too, so there's always one gap with two
+// open ends, and no small orphan stretches hiding on the map.
 export function erase({ pieces, closed }, erased) {
   if (!erased.some((set) => set.size)) return { pieces, closed };
   const next = [];
@@ -64,7 +68,9 @@ export function erase({ pieces, closed }, erased) {
     }
     next.push(...parts);
   });
-  return { pieces: next, closed: false };
+  if (next.length <= 1) return { pieces: next, closed: false };
+  const longest = next.reduce((best, p) => (lineLength(p.coords) > lineLength(best.coords) ? p : best));
+  return { pieces: [longest], closed: false };
 }
 
 // Open ends a drawing can start or finish at.

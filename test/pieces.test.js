@@ -50,11 +50,24 @@ test('the piece left after one cut still runs through the start', () => {
   assert.ok(p.coords.some((c) => c[0] === 0 && c[1] === 0));
 });
 
-test('two cuts make two pieces and two gaps', () => {
-  const gone = indicesNear(loop, ([x, y]) => (x > 0.0099 && y > 0.003 && y < 0.005) || (x < 0.0001 && y > 0.004 && y < 0.006));
+test('erasing two parts erases everything between them', () => {
+  // Cuts high on the east and west sides: the short northern stretch sits
+  // between them and goes; the long southern part, through the start, stays.
+  const gone = indicesNear(loop, ([x, y]) => (x > 0.0099 && y > 0.006 && y < 0.008) || (x < 0.0001 && y > 0.007 && y < 0.009));
   const s = erase(start, [gone]);
-  assert.equal(s.pieces.length, 2);
-  assert.equal(gaps(s).length, 2);
+  assert.equal(s.pieces.length, 1);
+  assert.equal(gaps(s).length, 1);
+  assert.equal(openEnds(s).length, 2);
+  assert.ok(s.pieces[0].coords.every(([, y]) => y < 0.0085));
+  assert.ok(s.pieces[0].coords.some(([x, y]) => x === 0 && y === 0));
+});
+
+test('a tiny orphan left by sloppy erasing disappears', () => {
+  // Two nearby swipes leave a 30 m sliver between them on the east side.
+  const gone = indicesNear(loop, ([x, y]) => x > 0.0099 && ((y > 0.003 && y < 0.0045) || (y > 0.0048 && y < 0.006)));
+  const s = erase(start, [gone]);
+  assert.equal(s.pieces.length, 1);
+  assert.ok(!s.pieces[0].coords.some(([x, y]) => x > 0.0099 && y > 0.0045 && y < 0.0048), 'the sliver is gone');
 });
 
 test('drawing across the gap closes the loop', () => {
@@ -90,16 +103,6 @@ test('drawing out from an end without reaching the other end extends the piece',
   assert.ok(totalMiles(state) > totalMiles(s));
   const [a, b] = gaps(state)[0];
   assert.ok(haversine(a, b) < haversine(...gaps(s)[0]), 'the gap got smaller');
-});
-
-test('connecting across to a piece that is not next is refused', () => {
-  const gone = indicesNear(loop, ([x, y]) =>
-    (x > 0.0099 && y > 0.002 && y < 0.003) || (x > 0.0099 && y > 0.006 && y < 0.007) || (x < 0.0001 && y > 0.004 && y < 0.005));
-  const s = erase(start, [gone]);
-  assert.equal(s.pieces.length, 3);
-  const from = { piece: 0, end: 'end', point: s.pieces[0].coords.at(-1) };
-  const to = { piece: 2, end: 'start', point: s.pieces[2].coords[0] };
-  assert.ok(connect(s, from, to, straight(from.point, to.point)).error);
 });
 
 test('the finished loop starts at the point nearest the start pin', () => {
