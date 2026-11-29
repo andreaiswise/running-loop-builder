@@ -41,8 +41,10 @@ miles, and when I traveled I had to start over in a place I didn't know.
    - **Major roads:** each crossing of a highway or major road counts
      against it, using road data from the
      [Overpass API](https://overpass-api.de).
-   - **Repeats:** stretches you'd run twice, like an out-and-back spur,
-     count against a loop.
+   - **No spurs:** when a route runs down a side street to touch a corner
+     and comes straight back, including back up the other sidewalk, the
+     spur is cut out before scoring. Other stretches you'd run twice count
+     against a loop.
    - **Turns:** only real street-to-street turns count, not every hop
      between sidewalk segments and crosswalks. Past about two turns a mile,
      each extra turn costs more. The app also tries simpler loop shapes.

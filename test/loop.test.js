@@ -60,6 +60,13 @@ test('puts corners on residential streets', async () => {
   assert.ok(asked.some((p) => cluster.some((r) => r[0] === p[0] && r[1] === p[1])));
 });
 
+test('never returns a loop with out-and-back spurs', async () => {
+  const { impl } = fakeFetch({ spurs: true });
+  const loop = await findLoop(opts(impl, 4));
+  assert.equal(loop.quality.repeatedMiles, 0);
+  assert.equal(loop.withinTolerance, true, `got ${loop.miles}`);
+});
+
 test('resizes loops until one hits the distance', async () => {
   const { impl, calls } = fakeFetch({ distanceFactor: 1.7 }); // streets much twistier than the first guess
   const loop = await findLoop(opts(impl));

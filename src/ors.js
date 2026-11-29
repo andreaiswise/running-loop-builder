@@ -7,7 +7,8 @@
 // stretches, keep resizing the promising ones to hit the distance, and
 // return the best. At most 14 routing requests per loop.
 
-import { METERS_PER_MILE } from '../public/lib/geo.js';
+import { METERS_PER_MILE, lineLength } from '../public/lib/geo.js';
+import { trimSpurs } from '../public/lib/spurs.js';
 import { splitState } from './states.js';
 import { analyze, qualityPenalty, isClean, findCrossings } from '../public/lib/quality.js';
 import { majorRoadsAround, residentialAround } from './overpass.js';
@@ -146,7 +147,11 @@ export async function findLoop({
     attempts++;
     const pts = corners({ start, heading: c.heading, shape: c.shape, size, index });
     try {
-      const route = await walkRoute({ apiKey, coordinates: [start, ...pts, start], fetchImpl });
+      const routed = await walkRoute({ apiKey, coordinates: [start, ...pts, start], fetchImpl });
+      // Cut out any spur where the route ran down a side street to touch a
+      // corner and came straight back, then measure what's left.
+      const route = trimSpurs(routed);
+      if (route.trimmed) route.meters = routed.meters * (lineLength(route.coords) / lineLength(routed.coords));
       const loop = { ...route, size, candidate: c.key, offBy: Math.abs(route.meters - target) };
       loop.quality = analyze(loop, roads);
       loop.score = score(loop);

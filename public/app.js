@@ -5,6 +5,7 @@
 import { direction, reverseLoop, haversine } from './lib/geo.js';
 import { toGpx } from './lib/gpx.js';
 import { splitIntoLegs, legsFromRoute, joinLegs, flipRoute, summarize } from './lib/legs.js';
+import { trimSpurs } from './lib/spurs.js';
 
 // Map imagery. OpenStreetMap's own tiles are fine for light personal use;
 // swap in a tile provider if the site gets real traffic.
@@ -495,7 +496,12 @@ function stopEditing() {
 }
 
 function applyLegs() {
-  state.route = joinLegs(state.legs);
+  // An edit that drags the route down a side street and back leaves a
+  // spur; cut it out and lay the handles out again along the cleaned loop.
+  const joined = joinLegs(state.legs);
+  const cleaned = trimSpurs(joined);
+  if (cleaned.trimmed) state.legs = splitIntoLegs(cleaned);
+  state.route = cleaned.trimmed ? cleaned : joined;
   state.coords = state.route.coords;
   state.quality = summarize(state.route);
   state.miles = state.quality.miles;

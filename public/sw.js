@@ -1,7 +1,7 @@
 // Keeps the app's own files on the device so it opens fast once installed.
 // Routing, address search and map tiles always go to the network.
 
-const VERSION = 'loop-builder-v11';
+const VERSION = 'loop-builder-v12';
 const SHELL = [
   '/',
   '/index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   '/lib/gpx.js',
   '/lib/quality.js',
   '/lib/legs.js',
+  '/lib/spurs.js',
   '/vendor/leaflet.js',
   '/vendor/leaflet.css',
   '/manifest.webmanifest',

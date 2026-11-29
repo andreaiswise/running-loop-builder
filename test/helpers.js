@@ -33,6 +33,7 @@ export function fakeLoop(home, lengthMeters, steps = 120) {
 //   residential      residential street centers for Overpass ([lon, lat] each)
 export function fakeFetch({
   distanceFactor = 1, typeAt = () => 3, roads = [], residential = [], failWith, rejectQuiet = false, failOverpass = false,
+  spurs = false,
 } = {}) {
   const calls = [];
   const overpassCalls = [];
@@ -54,14 +55,16 @@ export function fakeFetch({
     if (rejectQuiet && body.options.profile_params) {
       return { ok: false, status: 400, json: async () => ({ error: { message: 'Parameter not supported' } }) };
     }
-    return fakeRouteThrough(body.coordinates, { distanceFactor, typeAt });
+    return fakeRouteThrough(body.coordinates, { distanceFactor, typeAt, spurs });
   };
   return { impl, calls, overpassCalls };
 }
 
 // A route through points in order: a slightly bent line between each pair,
 // on ordinary streets, turning at each point.
-export function fakeRouteThrough(points, { distanceFactor = 1, typeAt = () => 3 } = {}) {
+// spurs: at each corner, run 200 m down a side street and back, the way a
+// real router does when a corner sits partway down a dead end.
+export function fakeRouteThrough(points, { distanceFactor = 1, typeAt = () => 3, spurs = false } = {}) {
   const coords = [points[0]];
   const wayPoints = [0];
   for (let i = 1; i < points.length; i++) {
@@ -70,6 +73,11 @@ export function fakeRouteThrough(points, { distanceFactor = 1, typeAt = () => 3 
       const t = k / 12;
       const bend = Math.sin(Math.PI * t) * 0.0004;
       coords.push([x0 + (x1 - x0) * t + bend, y0 + (y1 - y0) * t]);
+    }
+    if (spurs && i < points.length - 1) {
+      const base = coords.at(-1);
+      const out = [1, 2, 3, 4].map((k) => [base[0] + k * 0.0006, base[1] + k * 0.0002]);
+      coords.push(...out, ...out.slice(0, -1).reverse(), base);
     }
     wayPoints.push(coords.length - 1);
   }
