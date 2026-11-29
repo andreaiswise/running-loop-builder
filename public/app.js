@@ -549,11 +549,27 @@ function strokePoint(ev) {
   return { pt, lonlat: (({ lat, lng }) => [lng, lat])(map.containerPointToLatLng(pt)) };
 }
 
+// One finger erases or draws. Two fingers always zoom and pan: a second
+// finger cancels the stroke (erasing only happens when the finger lifts,
+// so a cancelled stroke changes nothing), and the map handles the pinch.
+// Events aren't stopped here, so the map still sees every finger.
+const fingers = new Set();
+let pinching = false;
+
+function cancelStroke() {
+  if (!stroke) return;
+  layer.removeLayer(stroke.line);
+  stroke = null;
+}
+
 mapEl.addEventListener('pointerdown', (ev) => {
-  if (!state.edit || state.tool === 'move' || state.busy || !ev.isPrimary) return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  mapEl.setPointerCapture(ev.pointerId);
+  fingers.add(ev.pointerId);
+  if (fingers.size > 1) {
+    pinching = true;
+    cancelStroke();
+    return;
+  }
+  if (!state.edit || state.tool === 'move' || state.busy || pinching) return;
   const first = strokePoint(ev);
   stroke = { points: [first], line: L.polyline([toLatLng(first.lonlat)], strokeStyle()).addTo(layer) };
   if (state.tool === 'erase') {
@@ -565,9 +581,7 @@ mapEl.addEventListener('pointerdown', (ev) => {
 }, true);
 
 mapEl.addEventListener('pointermove', (ev) => {
-  if (!stroke) return;
-  ev.preventDefault();
-  ev.stopPropagation();
+  if (!stroke || pinching) return;
   const next = strokePoint(ev);
   const prev = stroke.points.at(-1);
   if (state.tool === 'erase') {
@@ -580,11 +594,12 @@ mapEl.addEventListener('pointermove', (ev) => {
 }, true);
 
 const endStroke = (ev) => {
-  if (!stroke) return;
-  ev.preventDefault();
-  ev.stopPropagation();
+  fingers.delete(ev.pointerId);
+  if (fingers.size === 0) pinching = false;
+  if (!stroke || pinching) return;
   const done = stroke;
   stroke = null;
+  layer.removeLayer(done.line);
   if (state.tool === 'erase') finishErase(done);
   else finishDraw(done);
 };

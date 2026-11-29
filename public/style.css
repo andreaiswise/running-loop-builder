@@ -127,6 +127,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 .leaflet-container.erasing { cursor: cell; }
 .leaflet-container.drawing { cursor: crosshair; }
+/* Turning off the map's one-finger drag also drops its "don't scroll the
+   page" setting, so the browser would take over mid-stroke. Keep it. */
+.leaflet-container.erasing,
+.leaflet-container.drawing { touch-action: none !important; }
 
 /* Map markers */
 .crossing-icon {
