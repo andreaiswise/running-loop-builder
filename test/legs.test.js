@@ -73,3 +73,31 @@ test('flipping a loop keeps the same number of turns', () => {
   const route = sampleRoute();
   assert.equal(summarize(flipRoute(route)).turns, summarize(route).turns);
 });
+
+test('GPX export drops repeated points and simplifies straight stretches', async () => {
+  const { toGpx, cleanForExport } = await import('../public/lib/gpx.js');
+  const { densify } = await import('../public/lib/pieces.js');
+  const { lineLength } = await import('../public/lib/geo.js');
+  const square = [[0, 0], [0.01, 0], [0.01, 0.01], [0.01, 0.01], [0, 0.01], [0, 0]];
+  const dense = densify({ coords: square, waytypes: [], steps: [] }).coords;
+  assert.ok(dense.length > 250);
+  const clean = cleanForExport(dense);
+  assert.ok(clean.length <= 8, `${clean.length} points`);
+  assert.ok(Math.abs(lineLength(clean) - lineLength(square)) < 5, 'same length');
+  for (let i = 1; i < clean.length; i++) assert.notDeepEqual(clean[i], clean[i - 1]);
+  const gpx = toGpx(dense, '3.00 mi loop');
+  assert.ok(gpx.includes('xsi:schemaLocation'));
+  assert.equal((gpx.match(/<trkpt /g) || []).length, clean.length);
+});
+
+test('GPX export keeps the shape of a real winding loop', async () => {
+  const { cleanForExport } = await import('../public/lib/gpx.js');
+  const { lineLength } = await import('../public/lib/geo.js');
+  const { fakeLoop, DEMO_START } = await import('./helpers.js');
+  const loop = fakeLoop(DEMO_START, 8000, 400);
+  const clean = cleanForExport(loop);
+  assert.ok(clean.length < loop.length);
+  assert.ok(Math.abs(lineLength(clean) - lineLength(loop)) / lineLength(loop) < 0.01, 'within 1% of the distance');
+  assert.deepEqual(clean[0], loop[0]);
+  assert.deepEqual(clean.at(-1), loop.at(-1));
+});
