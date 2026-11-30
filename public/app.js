@@ -293,8 +293,8 @@ function setStart(start, { move = true } = {}) {
   if (move) showPoint(start.lat, start.lon, Math.max(map.getZoom(), STREET_LEVEL));
 }
 
-// A search result moves the map there. For a town or neighborhood you then
-// tap your exact start; for a specific address the pin drops right on it.
+// A search result moves the map there and drops the pin: on the address
+// itself, or in the middle of a town or neighborhood for you to drag.
 function goTo(place) {
   searchTurn++;
   showSuggestions([]);
@@ -304,12 +304,12 @@ function goTo(place) {
   search.blur();
   const zoom = ZOOM[place.kind];
   if (zoom) {
-    state.coords = null;
+    // A town or neighborhood: drop the pin in the middle of it, so the next
+    // step is the same as for an address: drag it to where you'll start.
     state.townChosen = true;
     state.town = place.label.split(',')[0];
-    render();
-    drawStart();
-    map.setView([place.lat, place.lon], zoom);
+    setStart({ ...place, label: place.label, area: true }, { move: false });
+    showPoint(place.lat, place.lon, zoom);
   } else {
     setStart(place, { move: false });
     showPoint(place.lat, place.lon, 17);
@@ -999,9 +999,11 @@ function render() {
   $('step-loop').hidden = screen !== 'how';
   $('confirm-start').disabled = !state.start;
   $('start-hint').classList.toggle('pinned', !!state.start);
-  $('start-hint-text').textContent = state.start
-    ? 'Drag the pin to adjust. Your loop starts and finishes here.'
-    : 'Or tap anywhere on the map to drop a pin.';
+  $('start-hint-text').textContent = !state.start
+    ? 'Or tap anywhere on the map to drop a pin.'
+    : state.start.area
+      ? 'Drag the pin to where you’ll start.'
+      : 'Drag the pin to adjust. Your loop starts and finishes here.';
   $('start-line-text').textContent = `Starting at ${startName()}`;
   $('change-start').hidden = !live;
   $('draw-own').hidden = !live;
