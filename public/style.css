@@ -203,3 +203,23 @@ button:disabled { opacity: 0.5; cursor: default; }
   background: #fff; border: 5px solid var(--navy);
   box-shadow: 0 1px 4px rgba(0,0,0,0.3);
 }
+
+/* Setting the start: a step-by-step prompt on the map itself, so it's
+   there even with the panel collapsed. Dark, because it's an instruction,
+   not a status like the editing chips. */
+.start-chip {
+  position: fixed; z-index: 999; left: 0; right: 0;
+  top: calc(36px + env(safe-area-inset-top));
+  width: fit-content; max-width: calc(100% - 32px); margin: 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--navy); color: #fff; border-radius: 999px;
+  padding: 9px 18px 9px 9px; font-size: 0.95rem; font-weight: 600;
+  box-shadow: 0 6px 18px rgba(31, 42, 68, 0.3); pointer-events: none;
+}
+.start-chip .step {
+  flex: none; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--mint); color: var(--navy); font-size: 0.8rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+@media (min-width: 900px) { .start-chip { left: 380px; } }
+.search input.next { border: 2px solid var(--mint); }

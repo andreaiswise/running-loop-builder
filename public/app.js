@@ -53,6 +53,7 @@ const state = {
   edited: false,     // changed by hand since it was made
   busy: false,
   collapsed: false, // panel hidden down to a slim bar
+  townChosen: false, // picked a town in search, so the next step is tapping the map
 };
 
 // ---------- map ----------
@@ -237,6 +238,11 @@ $('unlock-form').addEventListener('submit', async (e) => {
     $('unlock-error').hidden = true;
     state.start = null;
     state.coords = null;
+    state.route = null;
+    state.townChosen = false;
+    // Leave the Boulder demo: zoom out to the whole country, so the first
+    // step is finding your own town.
+    map.setView([39.5, -98.35], 4);
     render();
     layer.clearLayers();
   } catch {
@@ -268,6 +274,7 @@ function goTo(place) {
   const zoom = ZOOM[place.kind];
   if (zoom) {
     state.coords = null;
+    state.townChosen = true;
     render();
     drawStart();
     map.setView([place.lat, place.lon], zoom);
@@ -811,8 +818,9 @@ function render() {
   $('demo-note').hidden = live;
   $('start-real').hidden = !live;
   $('start-demo').hidden = live;
-  $('make').textContent = 'Make a loop';
-  $('make').disabled = live && !state.start;
+  const needStart = live && !state.start;
+  $('make').textContent = needStart ? 'Set a start to make a loop' : 'Make a loop';
+  $('make').disabled = needStart;
 
   const has = !!state.coords;
   $('result').hidden = !has;
@@ -872,6 +880,8 @@ function render() {
     $('edit-chip').classList.toggle('open', open);
   }
 
+  renderStartChip();
+
   // Collapsed: just a slim bar, the rest of the screen is map.
   const collapsed = state.collapsed;
   $('panel-body').hidden = collapsed;
@@ -882,6 +892,7 @@ function render() {
     $('peek-loop').hidden = !has;
     $('peek-make').hidden = has;
     $('peek-make').disabled = $('make').disabled;
+    $('peek-make').textContent = $('make').textContent;
     $('peek-edit').hidden = !live || !state.route;
     $('peek-share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';
     if (has) {
@@ -892,10 +903,30 @@ function render() {
       dir.textContent = ` · ${direction(state.coords)}`;
       $('peek-line').append(strong, dir);
     } else {
-      $('peek-line').textContent = `${$('miles').value} mi loop`;
+      const from = !live ? 'from Boulder' : state.start ? 'from your pin' : '· no start yet';
+      $('peek-line').textContent = `${$('miles').value} mi loop ${from}`;
     }
   }
 }
+
+// The prompt on the map while you set a start: find a town, tap the map,
+// then fine-tune. Gone once there's a loop (and in the demo, which starts
+// in Boulder).
+const START_STEPS = {
+  1: 'Search for a town to start',
+  2: 'Tap the map where you’ll start',
+  3: 'Drag the pin to adjust',
+};
+function renderStartChip() {
+  const show = !!state.password && !state.coords && !state.edit;
+  const step = state.start ? 3 : state.townChosen || map.getZoom() >= 12 ? 2 : 1;
+  $('start-chip').hidden = !show;
+  $('search').classList.toggle('next', show && step === 1);
+  if (!show) return;
+  $('start-step').textContent = step;
+  $('start-text').textContent = START_STEPS[step];
+}
+map.on('zoomend', renderStartChip);
 
 // ----- the panel's grab handle: tap, or swipe down to hide and up to show -----
 
