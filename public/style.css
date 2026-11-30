@@ -148,26 +148,17 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 }
 .results li:last-child button { border-bottom: 0; }
 
-/* The distance, typed into a card set like a race bib: white, with
-   safety-pin holes. The label sits beside it to save a line. */
-.distance { display: flex; align-items: center; gap: 14px; }
-.distance .label { flex: none; }
-.bib {
-  position: relative; flex: 1; min-width: 0; display: flex;
-  background: #fff; border-radius: 4px;
-}
-.bib::before, .bib::after {
-  content: ""; position: absolute; top: 7px; width: 9px; height: 9px;
-  border-radius: 50%; border: 2px solid var(--violet); pointer-events: none;
-}
-.bib::before { left: 10px; }
-.bib::after { right: 10px; }
+/* The distance: a compact white field (room for "26.20"), with the unit
+   after it the way you'd say it. */
+.distance { display: flex; align-items: center; gap: 12px; }
+.distance .label { flex: none; font-size: 20px; color: var(--text); }
+.bib { flex: none; width: 150px; display: flex; background: #fff; border-radius: 4px; }
 .bib input {
-  flex: 1; width: 100%; min-width: 0; height: 60px; text-align: center;
+  width: 100%; height: 60px; text-align: center;
   border: 0; background: transparent; color: var(--violet);
   font-family: var(--cond); font-weight: 800; font-size: 44px; line-height: 1;
   /* Numerals sit 0.05em low in this face; lift them to the middle. */
-  padding: 0 28px 0.1em;
+  padding: 0 10px 0.1em;
 }
 .bib input:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
 
