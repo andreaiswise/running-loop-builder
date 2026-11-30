@@ -424,6 +424,11 @@ async function makeLoop({ newSeed = false } = {}) {
   $('make-label').textContent = 'Finding a loop…';
   $('peek-make').disabled = true;
   $('peek-make').textContent = 'Finding a loop…';
+  // Try another lives on the result screen, so it shows its own progress.
+  const again = $('again');
+  const againWas = again.textContent;
+  again.disabled = true;
+  again.textContent = 'Finding…';
   try {
     let data;
     if (!state.password) {
@@ -477,6 +482,8 @@ async function makeLoop({ newSeed = false } = {}) {
     $('make-label').textContent = 'Find a loop';
     $('peek-make').disabled = false;
     $('peek-make').textContent = 'Find a loop';
+    again.disabled = false;
+    again.textContent = againWas;
   }
 }
 
@@ -947,12 +954,16 @@ $('share').addEventListener('click', async () => {
 
 // ---------- page state ----------
 
+// Show the error where the person is looking: under the loop if one is
+// showing, otherwise on screen 2.
 function showError(msg) {
-  $('make-error').textContent = msg;
-  $('make-error').hidden = false;
+  const el = $(state.coords ? 'again-error' : 'make-error');
+  el.textContent = msg;
+  el.hidden = false;
 }
 function hideError() {
   $('make-error').hidden = true;
+  $('again-error').hidden = true;
 }
 
 function qualityLine(q) {
