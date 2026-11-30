@@ -19,6 +19,19 @@
   <div id="map" aria-label="Map of the loop"></div>
 
   <main class="panel" id="panel">
+    <button type="button" class="grab" id="grab" aria-label="Hide the panel" aria-expanded="true"><span></span></button>
+
+    <div class="peek" id="peek" hidden>
+      <p class="peek-line" id="peek-line"></p>
+      <div class="row" id="peek-loop">
+        <button type="button" class="secondary" id="peek-flip">Flip</button>
+        <button type="button" class="secondary" id="peek-edit">Edit</button>
+        <button type="button" class="primary" id="peek-share">Share GPX</button>
+      </div>
+      <button type="button" class="primary" id="peek-make">Make a loop</button>
+    </div>
+
+    <div class="panel-body" id="panel-body">
     <header class="panel-head">
       <h1>Loop Builder</h1>
       <span class="badge" id="mode-badge">Demo</span>
@@ -39,6 +52,12 @@
       <p class="error" id="unlock-error" hidden>That password didn't work.</p>
     </form>
 
+    <div class="setup-summary" id="setup-summary" hidden>
+      <p id="setup-line"></p>
+      <button type="button" class="link" id="setup-change">Change</button>
+    </div>
+
+    <div class="setup" id="setup">
     <section class="field" id="start-field">
       <span class="label">Start and finish</span>
       <div class="start-real" id="start-real">
@@ -65,6 +84,7 @@
 
     <button type="button" class="primary" id="make">Make a loop</button>
     <p class="error" id="make-error" hidden></p>
+    </div>
 
     <section class="result" id="result" hidden>
       <p class="result-line"><strong id="result-miles"></strong> <span id="result-dir"></span></p>
@@ -76,25 +96,32 @@
         <button type="button" class="secondary" id="again">Try another</button>
       </div>
       <button type="button" class="secondary" id="edit" hidden>Edit route</button>
-      <div class="edit-bar" id="edit-bar" hidden>
-        <div class="tools" role="group" aria-label="Editing tool">
-          <button type="button" class="tool" id="tool-erase" aria-pressed="false">Erase</button>
-          <button type="button" class="tool" id="tool-draw" aria-pressed="false">Draw</button>
-          <button type="button" class="tool" id="tool-move" aria-pressed="false">Move map</button>
-        </div>
-        <p class="hint">Erase: run one finger along the part you don't want. Draw: trace a new path from a hollow circle to the other one; it snaps to real streets. Use two fingers to zoom or move the map anytime.</p>
-        <p class="fine" id="edit-status" aria-live="polite"></p>
-        <div class="row">
-          <button type="button" class="secondary" id="undo">Undo</button>
-          <button type="button" class="secondary" id="cancel-edit">Cancel</button>
-          <button type="button" class="secondary" id="done-edit">Done</button>
-        </div>
-      </div>
-      <button type="button" class="link change-start" id="change-start">Change start point</button>
       <button type="button" class="primary" id="share">Share GPX</button>
       <p class="fine">Loops favor quiet public streets, but map data has gaps. Look over the route before you run it.</p>
     </section>
+    </div>
   </main>
+
+  <div class="edit-overlay" id="edit-overlay" hidden>
+    <div class="edit-top">
+      <p class="edit-chip" id="edit-chip" aria-live="polite"></p>
+      <p class="edit-msg" id="edit-status" aria-live="polite"></p>
+    </div>
+    <div class="edit-tools">
+      <div class="edit-row">
+        <div class="tools" role="group" aria-label="Editing tool">
+          <button type="button" class="tool" id="tool-erase" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21h10"/><path d="M5 15l9-9 5 5-9 9H7z"/></svg>Erase</button>
+          <button type="button" class="tool" id="tool-draw" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Draw</button>
+          <button type="button" class="tool" id="tool-move" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Move</button>
+        </div>
+        <button type="button" class="undo" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      </div>
+      <div class="edit-row">
+        <button type="button" class="secondary" id="cancel-edit">Cancel</button>
+        <button type="button" class="primary" id="done-edit">Done</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/vendor/leaflet.js"></script>
   <script type="module" src="/app.js"></script>

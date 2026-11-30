@@ -68,6 +68,9 @@ miles, and when I traveled I had to start over in a place I didn't know.
    the part you don't want with your finger, and draw a new path between
    the open ends. Your drawing snaps to real streets. The distance updates
    as you go, and the GPX stays locked until the loop is closed again.
+   While you edit, the panel steps aside and the tools float on the map,
+   so the whole screen is map. Outside editing, swipe the panel down to a
+   slim bar whenever you want to see more of the map.
    (An earlier version let you drag points on the route, which rerouted
    the stretches on both sides and often doubled back on itself. Erasing
    and redrawing turned out to be easier to control.)

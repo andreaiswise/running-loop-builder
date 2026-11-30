@@ -29,11 +29,36 @@ html, body { height: 100%; margin: 0; background: var(--ground); }
   background: var(--paper);
   border-radius: var(--radius) var(--radius) 0 0;
   box-shadow: 0 -6px 24px rgba(31, 42, 68, 0.18);
-  padding: 16px 18px calc(18px + env(safe-area-inset-bottom));
+  padding: 4px 18px calc(18px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
+.panel-body { display: flex; flex-direction: column; gap: 14px; }
+
+/* Grab handle: tap or swipe to hide the panel down to a slim bar. */
+.grab {
+  align-self: center; width: 72px; height: 26px; padding: 0;
+  background: none; border: 0; border-radius: 8px; flex: none;
+  touch-action: none;
+}
+.grab span { display: block; margin: 0 auto; width: 40px; height: 5px; border-radius: 3px; background: #c9cdc4; }
+.peek { display: flex; flex-direction: column; gap: 10px; }
+.peek-line { margin: 0; font-size: 1.05rem; }
+.peek-line strong { font-size: 1.25rem; }
+.peek-line span { color: var(--muted); }
+.peek .row > button { flex: 1; }
+.peek .row > .primary { flex: 2; padding: 10px 14px; }
+
+/* Once there's a loop, the setup folds into one line. */
+.setup { display: flex; flex-direction: column; gap: 14px; }
+.setup-summary {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--ground); border-radius: 12px; padding: 4px 6px 4px 14px;
+}
+.setup-summary p { margin: 0; font-size: 0.95rem; }
+.setup-summary p::before { content: "● "; color: var(--mint-dark); }
+.setup-summary .link { padding: 10px 8px; }
 @media (min-width: 900px) {
   .panel {
     left: 20px; right: auto; top: 20px; bottom: auto;
@@ -77,7 +102,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .start-real { display: flex; flex-direction: column; gap: 8px; }
 .start-demo, .start-chosen { margin: 0; font-size: 0.95rem; }
 .hint { margin: 0; font-size: 0.85rem; color: var(--muted); line-height: 1.4; }
-.change-start { margin: -4px 0 0; align-self: flex-start; padding-left: 0; }
 .leaflet-container.picking { cursor: crosshair; }
 .start-chosen::before { content: "● "; color: var(--mint-dark); }
 
@@ -111,14 +135,48 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 [hidden] { display: none !important; }
 
-/* Editing */
-.edit-bar { display: flex; flex-direction: column; gap: 8px; }
-.edit-bar .row > button { flex: 1; }
-.tools { display: flex; gap: 6px; }
-.tool {
-  flex: 1; background: var(--ground); color: var(--navy); border: 1px solid var(--line);
+/* Editing: the panel steps aside and the tools float on the map. */
+.edit-overlay { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.edit-overlay > * { pointer-events: auto; }
+.edit-top {
+  position: absolute; left: 12px; right: 12px; top: calc(36px + env(safe-area-inset-top));
+  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
 }
-.tool[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+.edit-chip, .edit-msg {
+  margin: 0; border-radius: 999px; padding: 9px 16px; font-size: 0.9rem; font-weight: 600;
+  text-align: center; box-shadow: 0 4px 14px rgba(31, 42, 68, 0.18);
+}
+.edit-chip { background: #e3f7ee; color: #145c43; border: 1px solid #b9e8d4; }
+.edit-chip.open { background: #fff4dc; color: #6b4600; border-color: #f0d49a; }
+.edit-msg { background: rgba(255, 255, 255, 0.95); color: var(--navy); font-weight: 500; }
+.edit-msg:empty { display: none; }
+.edit-tools {
+  position: absolute; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom));
+  max-width: 480px; margin: 0 auto;
+  background: var(--paper); border-radius: 18px; padding: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+  box-shadow: 0 8px 28px rgba(31, 42, 68, 0.22);
+}
+.edit-row { display: flex; gap: 8px; align-items: center; }
+.edit-row > .secondary { flex: 1; }
+.edit-row > .primary { flex: 2; padding: 10px 14px; }
+#done-edit:disabled { background: var(--line); color: var(--muted); opacity: 1; }
+.tools { display: flex; flex: 1; gap: 3px; background: var(--ground); border-radius: 12px; padding: 3px; }
+.tool {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 6px 4px; background: transparent; color: var(--navy); border: 0; border-radius: 9px;
+}
+.tool[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.tools svg, .undo svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.undo {
+  width: 50px; height: 50px; padding: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--paper); color: var(--navy); border: 1px solid var(--line); border-radius: 12px; flex: none;
+}
+.undo svg { width: 20px; height: 20px; }
+.editing-map .leaflet-control-zoom { display: none; }
 .edit-hit { display: flex; align-items: center; justify-content: center; }
 .open-end {
   width: 18px; height: 18px; border-radius: 50%;

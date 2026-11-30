@@ -52,6 +52,7 @@ const state = {
   tool: 'move',      // erase, draw or move
   edited: false,     // changed by hand since it was made
   busy: false,
+  collapsed: false, // panel hidden down to a slim bar
 };
 
 // ---------- map ----------
@@ -433,13 +434,17 @@ $('again').addEventListener('click', () => {
   makeLoop();
 });
 
-$('change-start').addEventListener('click', () => {
+// "Change" on the one-line setup: clear the loop so the start pin and the
+// distance can be set again.
+$('setup-change').addEventListener('click', () => {
   stopEditing();
   state.coords = null;
+  state.route = null;
   render();
+  drawLoop();
   drawStart();
   if (state.start) map.setView([state.start.lat, state.start.lon], 16);
-  $('start-field').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  $('panel').scrollTop = 0;
 });
 
 $('flip').addEventListener('click', () => {
@@ -507,6 +512,15 @@ function setTool(tool) {
   map.getContainer().classList.toggle('erasing', !!state.edit && tool === 'erase');
   map.getContainer().classList.toggle('drawing', !!state.edit && tool === 'draw');
   for (const t of ['erase', 'draw', 'move']) $(`tool-${t}`)?.setAttribute('aria-pressed', String(state.tool === t));
+  if (state.edit) $('edit-status').textContent = toolHint();
+}
+
+function toolHint() {
+  if (state.tool === 'erase') return "Run a finger along the part you don't want.";
+  if (state.tool === 'draw') {
+    return state.edit?.closed ? 'Erase part of the loop first, then draw the new path.' : 'Trace from one hollow circle to the other.';
+  }
+  return 'Two fingers zoom and move the map anytime.';
 }
 
 // After every change: update the distance, and once the loop is whole
@@ -632,7 +646,9 @@ function eraseNear(pt) {
 function finishErase(done) {
   if (!done.erased.some((set) => set.size)) return drawLoop({ fit: false });
   const next = erase(state.edit, done.erased);
-  $('edit-status').textContent = next.pieces.length ? '' : 'You erased the whole loop. Undo to bring it back.';
+  $('edit-status').textContent = !next.pieces.length
+    ? 'You erased the whole loop. Undo to bring it back.'
+    : next.closed ? '' : 'Now tap Draw and trace from one hollow circle to the other.';
   if (!next.pieces.length) return drawLoop({ fit: false });
   applyEdit(next);
 }
@@ -800,7 +816,6 @@ function render() {
 
   const has = !!state.coords;
   $('result').hidden = !has;
-  $('change-start').hidden = !live;
   map.getContainer().classList.toggle('picking', live && !has);
   if (has) {
     $('result-miles').textContent = `${state.miles.toFixed(2)} mi`;
@@ -824,11 +839,9 @@ function render() {
       $('result-warn').textContent = "The loop isn't complete. Draw from one open end to the other to close it.";
     }
     $('edit').hidden = !live || !state.route || editing;
-    $('edit-bar').hidden = !editing;
     $('undo').disabled = state.busy || !state.editHistory.length;
     $('done-edit').disabled = state.busy || open;
-    $('loop-actions').hidden = editing;
-    $('change-start').hidden = !live || editing;
+    $('done-edit').textContent = open ? 'Close the loop first' : 'Done';
     $('again').hidden = !live; // demo loops are saved, one per distance
     $('result-quality').textContent = qualityLine(state.quality);
     $('result-quality').hidden = !state.quality || open;
@@ -837,7 +850,81 @@ function render() {
     $('share').disabled = open;
     $('share').textContent = open ? 'Close the loop to share' : canShareFiles ? 'Share GPX' : 'Download GPX';
   }
+
+  // Once there's a loop, the setup folds into one line.
+  $('setup').hidden = has;
+  $('setup-summary').hidden = !has;
+  if (has) {
+    const where = live ? 'Pin on the map' : 'Boulder demo';
+    const mi = state.requestedMiles ?? Number($('miles').value);
+    $('setup-line').textContent = `${where} · ${mi} mi`;
+  }
+
+  // Editing: the panel steps aside and the tools float on the map.
+  const editing = !!state.edit;
+  const open = editing && !state.edit.closed;
+  $('panel').hidden = editing;
+  $('edit-overlay').hidden = !editing;
+  map.getContainer().classList.toggle('editing-map', editing);
+  if (editing) {
+    const mi = state.miles.toFixed(2);
+    $('edit-chip').textContent = open ? `Loop open · ${mi} mi · connect the hollow circles` : `${mi} mi · loop closed`;
+    $('edit-chip').classList.toggle('open', open);
+  }
+
+  // Collapsed: just a slim bar, the rest of the screen is map.
+  const collapsed = state.collapsed;
+  $('panel-body').hidden = collapsed;
+  $('peek').hidden = !collapsed;
+  $('grab').setAttribute('aria-expanded', String(!collapsed));
+  $('grab').setAttribute('aria-label', collapsed ? 'Show the panel' : 'Hide the panel');
+  if (collapsed) {
+    $('peek-loop').hidden = !has;
+    $('peek-make').hidden = has;
+    $('peek-make').disabled = $('make').disabled;
+    $('peek-edit').hidden = !live || !state.route;
+    $('peek-share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';
+    if (has) {
+      $('peek-line').innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.textContent = `${state.miles.toFixed(2)} mi`;
+      const dir = document.createElement('span');
+      dir.textContent = ` · ${direction(state.coords)}`;
+      $('peek-line').append(strong, dir);
+    } else {
+      $('peek-line').textContent = `${$('miles').value} mi loop`;
+    }
+  }
 }
+
+// ----- the panel's grab handle: tap, or swipe down to hide and up to show -----
+
+function setCollapsed(c) {
+  if (state.collapsed === c) return;
+  state.collapsed = c;
+  render();
+}
+$('grab').addEventListener('click', () => setCollapsed(!state.collapsed));
+{
+  let startY = null;
+  const panel = $('panel');
+  panel.addEventListener('touchstart', (e) => {
+    // Swipes start on the handle, the slim bar, or the panel's top when it's scrolled to the top.
+    const onHandle = e.target.closest('#grab, #peek, .panel-head');
+    startY = onHandle && e.touches.length === 1 ? e.touches[0].clientY : null;
+  }, { passive: true });
+  panel.addEventListener('touchmove', (e) => {
+    if (startY === null) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy > 40 && panel.scrollTop <= 0) { startY = null; setCollapsed(true); }
+    else if (dy < -40) { startY = null; setCollapsed(false); }
+  }, { passive: true });
+  panel.addEventListener('touchend', () => { startY = null; }, { passive: true });
+}
+$('peek-flip').addEventListener('click', () => $('flip').click());
+$('peek-edit').addEventListener('click', () => $('edit').click());
+$('peek-share').addEventListener('click', () => $('share').click());
+$('peek-make').addEventListener('click', () => $('make').click());
 
 render();
 if (!state.password) {
