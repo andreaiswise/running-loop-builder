@@ -43,6 +43,7 @@ html, body { height: 100%; margin: 0; background: var(--violet); }
   max-height: 55dvh; /* dynamic height: accounts for Safari's toolbars */
   overflow-y: auto;
   background: var(--violet);
+  border-top: 4px solid var(--lime); /* same edge as the tour card */
   box-shadow: 0 -6px 24px rgba(26, 13, 23, 0.3);
   padding: 0 18px calc(18px + env(safe-area-inset-bottom));
   display: flex;
