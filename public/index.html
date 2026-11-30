@@ -75,14 +75,11 @@
       <p class="start-demo" id="start-demo">Pearl Street Mall, Boulder, CO</p>
     </section>
 
-    <section class="field">
+    <section class="distance">
       <label class="label" for="miles">Miles</label>
-      <div class="stepper">
-        <button type="button" class="secondary" data-step="-0.5" aria-label="Half a mile less">−</button>
-        <div class="bib"><input id="miles" type="number" inputmode="decimal" min="0.5" max="26.2" step="0.5" value="3"></div>
-        <button type="button" class="secondary" data-step="0.5" aria-label="Half a mile more">+</button>
-      </div>
+      <div class="bib"><input id="miles" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="3" aria-describedby="miles-error"></div>
     </section>
+    <p class="error" id="miles-error" hidden></p>
 
     <div class="row make-row">
       <button type="button" class="secondary" id="draw-own" hidden>Draw a loop</button>

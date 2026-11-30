@@ -148,9 +148,10 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 }
 .results li:last-child button { border-bottom: 0; }
 
-/* The distance, set like a race bib: a white card with safety-pin holes. */
-.stepper { display: flex; gap: 10px; align-items: stretch; }
-.stepper button { width: 56px; min-height: 60px; padding: 0; font-size: 30px; font-weight: 800; }
+/* The distance, typed into a card set like a race bib: white, with
+   safety-pin holes. The label sits beside it to save a line. */
+.distance { display: flex; align-items: center; gap: 14px; }
+.distance .label { flex: none; }
 .bib {
   position: relative; flex: 1; min-width: 0; display: flex;
   background: #fff; border-radius: 4px;
@@ -162,14 +163,12 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 .bib::before { left: 10px; }
 .bib::after { right: 10px; }
 .bib input {
-  flex: 1; width: 100%; min-width: 0; text-align: center;
+  flex: 1; width: 100%; min-width: 0; height: 60px; text-align: center;
   border: 0; background: transparent; color: var(--violet);
-  font-family: var(--cond); font-weight: 800; font-size: 46px; line-height: 1;
+  font-family: var(--cond); font-weight: 800; font-size: 44px; line-height: 1;
   /* Numerals sit 0.05em low in this face; lift them to the middle. */
-  padding: 0 0 0.1em;
-  -moz-appearance: textfield; appearance: textfield;
+  padding: 0 28px 0.1em;
 }
-.bib input::-webkit-outer-spin-button, .bib input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .bib input:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
 
 /* Draw a loop sits beside Make a loop once there's a start. */

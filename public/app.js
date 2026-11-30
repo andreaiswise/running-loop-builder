@@ -386,18 +386,33 @@ search.addEventListener('focus', () => {
 
 // ---------- distance ----------
 
-for (const b of document.querySelectorAll('[data-step]')) {
-  b.addEventListener('click', () => {
-    const input = $('miles');
-    const next = Math.min(26.2, Math.max(0.5, (Number(input.value) || 0) + Number(b.dataset.step)));
-    input.value = String(Math.round(next * 10) / 10);
-  });
+// The distance: typed, 0.5 to 26.2 miles, up to two decimals. Commas work
+// as decimal points too.
+const MIN_MILES = 0.5, MAX_MILES = 26.2;
+function readMiles() {
+  const text = $('miles').value.trim().replace(',', '.');
+  const mi = Number(text);
+  if (!text || !Number.isFinite(mi)) return { error: 'Type a distance in miles, like 3.5.' };
+  if (mi < MIN_MILES || mi > MAX_MILES) return { error: `Pick a distance from ${MIN_MILES} to ${MAX_MILES} miles.` };
+  return { miles: Math.round(mi * 100) / 100 };
 }
+function checkMiles() {
+  const r = readMiles();
+  $('miles-error').textContent = r.error || '';
+  $('miles-error').hidden = !r.error;
+  if (r.miles != null) $('miles').value = String(r.miles); // tidy "3.250" to "3.25"
+  return r.miles ?? null;
+}
+$('miles').addEventListener('change', checkMiles);
+$('miles').addEventListener('input', () => { $('miles-error').hidden = true; });
+$('miles').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('miles').blur(); });
 
 // ---------- making a loop ----------
 
 async function makeLoop({ newSeed = false } = {}) {
   hideError();
+  const typedMiles = checkMiles();
+  if (typedMiles == null) return;
   const btn = $('make');
   btn.disabled = true;
   btn.textContent = 'Finding a loop…';
@@ -406,7 +421,7 @@ async function makeLoop({ newSeed = false } = {}) {
   try {
     let data;
     if (!state.password) {
-      const typed = Number($('miles').value);
+      const typed = typedMiles;
       const mi = demoDistance(typed);
       if (mi == null) throw new Error('Demo loops are still loading. Try again in a moment.');
       const res = await fetch(`/demo/loop-${mi}.json`);
@@ -418,7 +433,7 @@ async function makeLoop({ newSeed = false } = {}) {
     } else {
       state.note = '';
       if (!state.start) throw new Error('Choose where to start first.');
-      const miles = Number($('miles').value);
+      const miles = typedMiles;
       state.requestedMiles = miles;
       data = await post('/api/loop', {
         lat: state.start.lat,
@@ -539,8 +554,10 @@ function startEditing() {
 // with nothing drawn.
 function startDrawing() {
   if (!state.password || !state.start || state.coords) return;
+  const target = checkMiles();
+  if (target == null) return;
   state.preEdit = editSnapshot();
-  state.requestedMiles = Number($('miles').value);
+  state.requestedMiles = target;
   state.edit = { pieces: [], closed: false, fromScratch: true };
   state.editHistory = [];
   state.miles = 0;
@@ -603,7 +620,7 @@ function applyEdit(next) {
     state.quality = summarize(state.route);
     state.miles = state.quality.miles;
     state.edited = true;
-    if (state.requestedMiles) state.withinTolerance = Math.abs(state.miles - state.requestedMiles) <= 0.25;
+    if (state.requestedMiles) state.withinTolerance = Math.abs(state.miles - state.requestedMiles) <= 0.1;
   } else {
     state.miles = totalMiles(next);
   }

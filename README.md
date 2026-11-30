@@ -30,7 +30,7 @@ miles, and when I traveled I had to start over in a place I didn't know.
    toward county roads when the neighborhoods were the other way; trying
    every direction fixed that. It resizes the promising loops until one
    hits the distance, then scores each on:
-   - **Distance:** within 0.25 miles of what you asked for comes first.
+   - **Distance:** within a tenth of a mile of what you asked for comes first.
    - **Public roads:** stretches on farm tracks, unmapped paths or steps
      count heavily against a loop. OpenStreetMap often marks private lanes
      as ordinary paths, and an early test loop sent me across a farm.

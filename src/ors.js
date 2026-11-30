@@ -20,7 +20,7 @@ import { SHAPES, sizeFor, densityIndex, corners } from './generate.js';
 const ORS = 'https://api.heigit.org';
 
 export const DEFAULTS = {
-  toleranceMiles: 0.25, // good enough if within this many miles of the target
+  toleranceMiles: 0.1,  // good enough if within this many miles of the target
   headings: 8,          // compass directions to try
 };
 
