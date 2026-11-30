@@ -214,7 +214,7 @@ test('recognizes a state typed at the end, in any form', () => {
   for (const t of ['Rockville MD', 'Rockville, MD', 'rockville md ', 'Rockville Maryland', 'Rockville, maryland,']) {
     assert.deepEqual(splitState(t), { place: t.trim().replace(/[,\s]+$/, '').replace(/[,\s]+(md|maryland)$/i, ''), code: 'MD', name: 'Maryland' }, t);
   }
-  assert.deepEqual(splitState('Lawrenceville New Jersey'), { place: 'Lawrenceville', code: 'NJ', name: 'New Jersey' });
+  assert.deepEqual(splitState('Santa Fe New Mexico'), { place: 'Santa Fe', code: 'NM', name: 'New Mexico' });
   assert.equal(splitState('Rockville'), null);
   assert.equal(splitState('Pearl St'), null); // "St" is not a state
   assert.equal(splitState('MD'), null);       // a state alone is not a place
