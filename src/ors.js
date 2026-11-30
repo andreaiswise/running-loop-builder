@@ -11,7 +11,7 @@ import { METERS_PER_MILE, lineLength } from '../public/lib/geo.js';
 import { trimSpurs } from '../public/lib/spurs.js';
 import { straightenHops } from '../public/lib/hops.js';
 import { splitState } from './states.js';
-import { analyze, qualityPenalty, isClean, findCrossings, markSidewalks } from '../public/lib/quality.js';
+import { analyze, qualityPenalty, isClean, findCrossings, markSidewalks, overlapMeters } from '../public/lib/quality.js';
 import { roadsAround, residentialAround } from './overpass.js';
 import { SHAPES, sizeFor, densityIndex, corners } from './generate.js';
 
@@ -44,8 +44,8 @@ let quietSupported = true;
 
 // One walking route: either a round trip from a single point, or through
 // a list of points in order (used when you edit a loop).
-async function walkRoute({ apiKey, coordinates, roundTrip, fetchImpl }) {
-  const send = (quiet) =>
+async function walkRoute({ apiKey, coordinates, roundTrip, alternatives = false, fetchImpl }) {
+  const send = (quiet, alts) =>
     fetchImpl(`${ORS}/openrouteservice/v2/directions/foot-walking/geojson`, {
       method: 'POST',
       headers: {
@@ -60,25 +60,35 @@ async function walkRoute({ apiKey, coordinates, roundTrip, fetchImpl }) {
           avoid_features: ['steps', 'fords'],
           ...(quiet ? { profile_params: { weightings: { quiet: 1 } } } : {}),
         },
+        // A few different ways between two points, to choose from.
+        ...(alts ? { alternative_routes: { target_count: 3, weight_factor: 1.6, share_factor: 0.6 } } : {}),
         instructions: true,          // turn list, used to count turns
         extra_info: ['waytype'],     // road type of each stretch
       }),
     });
 
-  let res = await send(quietSupported);
+  let alts = alternatives;
+  let res = await send(quietSupported, alts);
+  if (res.status === 400 && alts) {
+    alts = false; // alternatives refused: one route will do
+    res = await send(quietSupported, false);
+  }
   if (res.status === 400 && quietSupported) {
     quietSupported = false;
-    res = await send(false);
+    res = await send(false, alts);
   }
   if (!res.ok) throw await orsError(res);
 
   const data = await res.json();
-  const feature = data?.features?.[0];
+  const routes = (data?.features || []).map(parseFeature).filter(Boolean);
+  if (!routes.length) throw new Error('OpenRouteService returned no usable route');
+  return alternatives ? routes : routes[0];
+}
+
+function parseFeature(feature) {
   const coords = feature?.geometry?.coordinates;
   const meters = feature?.properties?.summary?.distance;
-  if (!Array.isArray(coords) || coords.length < 2 || typeof meters !== 'number') {
-    throw new Error('OpenRouteService returned no usable route');
-  }
+  if (!Array.isArray(coords) || coords.length < 2 || typeof meters !== 'number') return null;
   const extras = feature.properties.extras || {};
   return {
     coords: coords.map(([lon, lat]) => [lon, lat]),
@@ -96,6 +106,27 @@ async function walkRoute({ apiKey, coordinates, roundTrip, fetchImpl }) {
 // with its own crossings check around the new stretch.
 export async function routeThrough({ apiKey, points, fetchImpl = fetch }) {
   const route = straightenHops(await walkRoute({ apiKey, coordinates: points, fetchImpl }));
+  return withRoadData(route, fetchImpl);
+}
+
+// The way back to the start when you draw a loop yourself: of a few
+// different routes, the one that reuses least of what you've already drawn
+// (`avoid`, [[lon, lat], ...]), so the loop doesn't run out and back.
+export async function routeBack({ apiKey, from, to, avoid = [], fetchImpl = fetch }) {
+  const options = await walkRoute({ apiKey, coordinates: [from, to], alternatives: true, fetchImpl });
+  const scored = options.map((r) => {
+    const route = straightenHops(trimSpurs(r));
+    const reused = overlapMeters(route.coords, avoid);
+    // Each meter run twice counts as four extra meters: a route a little
+    // longer is better than retracing your steps.
+    return { route, reused, score: route.meters + reused * 4 };
+  });
+  scored.sort((a, b) => a.score - b.score);
+  return { ...(await withRoadData(scored[0].route, fetchImpl)), reusedMeters: Math.round(scored[0].reused) };
+}
+
+// Crossings and sidewalk tags around a new stretch.
+async function withRoadData(route, fetchImpl) {
   const lons = route.coords.map((c) => c[0]);
   const lats = route.coords.map((c) => c[1]);
   const center = [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];

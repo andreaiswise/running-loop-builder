@@ -78,7 +78,7 @@ export function joinLegs(legs) {
     route.coords.push(...(route.coords.length ? leg.coords.slice(1) : leg.coords));
     route.waytypes.push(...leg.waytypes.map(([f, t, type]) => [f + offset, t + offset, type]));
     route.steps.push(...leg.steps.map((s) => ({ ...s, way_points: s.way_points.map((w) => w + offset) })));
-    if (leg.crossings === null || route.crossings === null) route.crossings = null;
+    if (leg.crossings == null || route.crossings == null) route.crossings = null;
     else route.crossings.push(...leg.crossings);
   }
   return route;

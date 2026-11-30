@@ -137,6 +137,11 @@ export function connect(state, from, to, drawn) {
   return { state: closeIfMet({ pieces: rest, closed: false }) };
 }
 
+// The first stroke of a loop drawn from scratch, starting at the pin.
+export function startWith(drawn) {
+  return closeIfMet({ pieces: [drawn], closed: false });
+}
+
 function replace(pieces, i, withPieces) {
   return [...pieces.slice(0, i), ...withPieces, ...pieces.slice(i + 1)];
 }

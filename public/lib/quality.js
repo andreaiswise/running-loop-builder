@@ -262,3 +262,39 @@ export function markSidewalks(route, sidewalked) {
   }
   return { ...route, waytypes: out };
 }
+
+// Meters of `route` that run along `other` (both [[lon, lat], ...]): each
+// stretch whose middle lies within 20 m of `other`, heading along it.
+export function overlapMeters(route, other) {
+  if (!other?.length || route.length < 2) return 0;
+  const k = Math.cos((route[0][1] * Math.PI) / 180);
+  const xy = ([lon, lat]) => [lon * 111320 * k, lat * 110540];
+  const G = 100, grid = new Map();
+  for (let i = 1; i < other.length; i++) {
+    const a = xy(other[i - 1]), b = xy(other[i]);
+    for (let x = Math.floor((Math.min(a[0], b[0]) - 20) / G); x <= Math.floor((Math.max(a[0], b[0]) + 20) / G); x++) {
+      for (let y = Math.floor((Math.min(a[1], b[1]) - 20) / G); y <= Math.floor((Math.max(a[1], b[1]) + 20) / G); y++) {
+        const key = `${x},${y}`;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push([a, b]);
+      }
+    }
+  }
+  let m = 0;
+  for (let i = 1; i < route.length; i++) {
+    const p = xy(route[i - 1]), q = xy(route[i]);
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len < 0.5) continue;
+    const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const near = (grid.get(`${Math.floor(mid[0] / G)},${Math.floor(mid[1] / G)}`) || []).some(([a, b]) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((mid[0] - a[0]) * dx + (mid[1] - a[1]) * dy) / l2)) : 0;
+      if (Math.hypot(mid[0] - a[0] - t * dx, mid[1] - a[1] - t * dy) > 20) return false;
+      let d = Math.abs(Math.atan2(q[1] - p[1], q[0] - p[0]) - Math.atan2(dy, dx)) % Math.PI;
+      if (d > Math.PI / 2) d = Math.PI - d;
+      return d < (35 * Math.PI) / 180;
+    });
+    if (near) m += len;
+  }
+  return m;
+}

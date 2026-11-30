@@ -7,7 +7,7 @@ import { toGpx } from './lib/gpx.js';
 import { flipRoute, summarize } from './lib/legs.js';
 import { trimSpurs } from './lib/spurs.js';
 import { straightenHops } from './lib/hops.js';
-import { densify, erase, openEnds, gaps, connect, totalMiles, finishedLoop } from './lib/pieces.js';
+import { densify, erase, openEnds, gaps, connect, totalMiles, finishedLoop, startWith } from './lib/pieces.js';
 
 // Map imagery. OpenStreetMap's own tiles are fine for light personal use;
 // swap in a tile provider if the site gets real traffic.
@@ -141,7 +141,7 @@ function drawStart() {
   layer.clearLayers();
   if (!state.start) return startPin.remove();
   startPin.setLatLng([state.start.lat, state.start.lon]).addTo(map);
-  startPin.dragging[state.password && !state.coords ? 'enable' : 'disable']();
+  startPin.dragging[state.password && !state.coords && !state.edit ? 'enable' : 'disable']();
 }
 
 startPin.on('dragend', () => {
@@ -150,7 +150,7 @@ startPin.on('dragend', () => {
 });
 
 map.on('click', (e) => {
-  if (!state.password || state.coords) return; // ignore taps while a loop is showing
+  if (!state.password || state.coords || state.edit) return; // ignore taps while a loop is showing or being drawn
   setStart({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Pin on the map' }, { move: false });
 });
 
@@ -509,7 +509,7 @@ const openEndIcon = L.divIcon({ className: 'edit-hit', html: '<div class="open-e
 const toLatLng = ([lon, lat]) => [lat, lon];
 
 function editSnapshot() {
-  return { route: state.route, coords: state.coords, quality: state.quality, miles: state.miles, edited: state.edited, withinTolerance: state.withinTolerance };
+  return { route: state.route, coords: state.coords, quality: state.quality, miles: state.miles, edited: state.edited, withinTolerance: state.withinTolerance, requestedMiles: state.requestedMiles };
 }
 
 function startEditing() {
@@ -520,6 +520,30 @@ function startEditing() {
   setTool('erase');
   render();
   drawLoop({ fit: false });
+}
+
+// Draw a loop yourself, from the pin: the same tools as editing, starting
+// with nothing drawn.
+function startDrawing() {
+  if (!state.password || !state.start || state.coords) return;
+  state.preEdit = editSnapshot();
+  state.requestedMiles = Number($('miles').value);
+  state.edit = { pieces: [], closed: false, fromScratch: true };
+  state.editHistory = [];
+  state.miles = 0;
+  setTool('draw');
+  render();
+  drawLoop({ fit: false });
+}
+
+const pinPoint = () => [state.start.lon, state.start.lat];
+
+// Where a stroke can start or finish. A loop drawn from scratch starts at
+// the pin until there's something drawn.
+function ends() {
+  const e = state.edit;
+  if (e.fromScratch && !e.pieces.length) return [{ piece: -1, end: 'pin', point: pinPoint() }];
+  return openEnds(e);
 }
 
 function stopEditing() {
@@ -542,6 +566,11 @@ function setTool(tool) {
 function toolHint() {
   if (state.tool === 'erase') return "Run a finger along the part you don't want.";
   if (state.tool === 'draw') {
+    if (state.edit?.fromScratch && !state.edit.closed) {
+      return state.edit.pieces.length
+        ? 'Keep drawing from the hollow circle, draw back to the pin, or tap Finish at start.'
+        : 'Draw from the pin along the streets you want. Lift your finger anytime.';
+    }
     return state.edit?.closed ? 'Erase part of the loop first, then draw the new path.' : 'Trace from one hollow circle to the other.';
   }
   return 'Two fingers zoom and move the map anytime.';
@@ -551,6 +580,8 @@ function toolHint() {
 // again, everything that depends on it (warnings, sharing).
 function applyEdit(next) {
   state.editHistory.push(state.edit);
+  // Keep track of a loop being drawn from scratch through every change.
+  if (state.edit?.fromScratch) next = { ...next, fromScratch: true };
   state.edit = next;
   const finished = finishedLoop(next, state.start ? [state.start.lon, state.start.lat] : next.pieces[0].coords[0]);
   if (finished) {
@@ -580,7 +611,8 @@ function drawEditing() {
       L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
     }
   }
-  for (const end of openEnds(e)) {
+  for (const end of ends()) {
+    if (end.end === 'pin') continue; // the pin marks it
     L.marker(toLatLng(end.point), { icon: openEndIcon, keyboard: false, interactive: false }).addTo(layer);
   }
   if (state.start) startPin.setLatLng([state.start.lat, state.start.lon]).addTo(map);
@@ -680,7 +712,7 @@ function finishErase(done) {
 // The open end nearest a screen point, if it's close enough.
 function endNear(pt) {
   let best = null, bestD = END_REACH;
-  for (const end of openEnds(state.edit)) {
+  for (const end of ends()) {
     const d = screenOf(end.point).distanceTo(pt);
     if (d < bestD) { best = end; bestD = d; }
   }
@@ -693,10 +725,12 @@ async function finishDraw(done) {
   if (!from) {
     $('edit-status').textContent = state.edit.closed
       ? 'Erase part of the loop first, then draw a new path between the open ends.'
-      : 'Start drawing from one of the open ends (the hollow circles).';
+      : state.edit.fromScratch && !state.edit.pieces.length
+        ? 'Start drawing at the pin.'
+        : 'Start drawing from one of the open ends (the hollow circles).';
     return drawLoop({ fit: false });
   }
-  let to = endNear(pts.at(-1).pt);
+  let to = from.end === 'pin' ? null : endNear(pts.at(-1).pt);
   if (to && to.piece === from.piece && to.end === from.end) to = null;
 
   // Points along the finger path, about every 40 pixels, for the router to
@@ -724,7 +758,7 @@ async function finishDraw(done) {
       r = await post('/api/route', { points: route });
     }
     const drawn = densify(straightenHops(trimSpurs(r)));
-    const result = connect(state.edit, from, to, drawn);
+    const result = from.end === 'pin' ? { state: startWith(drawn) } : connect(state.edit, from, to, drawn);
     if (result.error) {
       $('edit-status').textContent = result.error;
       drawLoop({ fit: false });
@@ -745,6 +779,53 @@ async function finishDraw(done) {
 // ----- edit buttons -----
 
 $('edit').addEventListener('click', startEditing);
+$('draw-own').addEventListener('click', startDrawing);
+$('peek-draw').addEventListener('click', startDrawing);
+
+// Finish at start: the way back to the pin that reuses least of what you've
+// drawn. Undo takes it back like any other stroke.
+$('finish-start').addEventListener('click', async () => {
+  const e = state.edit;
+  if (!e?.fromScratch || e.closed || e.pieces.length !== 1 || state.busy) return;
+  const p = e.pieces[0];
+  const from = { piece: 0, end: 'end', point: p.coords.at(-1) };
+  const to = { piece: 0, end: 'start', point: p.coords[0] };
+  // Every few points is plenty to recognize streets already used.
+  const avoid = p.coords.filter((_, i) => i % 3 === 0 || i === p.coords.length - 1).slice(0, 3000);
+  state.busy = true;
+  $('edit-status').textContent = 'Finding a way back that doesn’t retrace your steps…';
+  render();
+  try {
+    let r;
+    try {
+      r = await post('/api/route', { points: [from.point, to.point], avoid });
+    } catch (err) {
+      if (err.status !== 429) throw err;
+      $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
+      await new Promise((ok) => setTimeout(ok, 20000));
+      r = await post('/api/route', { points: [from.point, to.point], avoid });
+    }
+    const drawn = densify(straightenHops(trimSpurs(r)));
+    const result = connect(state.edit, from, to, drawn);
+    state.busy = false;
+    if (result.error) {
+      $('edit-status').textContent = result.error;
+      drawLoop({ fit: false });
+    } else {
+      const back = (r.reusedMeters || 0) > 100
+        ? 'No way back without some of the same streets; the loop reuses a little.'
+        : '';
+      $('edit-status').textContent = back;
+      applyEdit(result.state);
+    }
+  } catch (err) {
+    $('edit-status').textContent = err.message;
+    drawLoop({ fit: false });
+  } finally {
+    state.busy = false;
+    render();
+  }
+});
 for (const t of ['erase', 'draw', 'move']) $(`tool-${t}`).addEventListener('click', () => { setTool(t); render(); });
 
 $('undo').addEventListener('click', () => {
@@ -767,7 +848,9 @@ $('cancel-edit').addEventListener('click', () => {
   Object.assign(state, state.preEdit);
   stopEditing();
   render();
-  drawLoop({ fit: false });
+  // Cancelling a loop drawn from scratch leaves just the pin.
+  if (state.coords) drawLoop({ fit: false });
+  else { layer.clearLayers(); drawStart(); }
 });
 
 // ---------- sharing the GPX ----------
@@ -864,9 +947,6 @@ function render() {
       $('result-warn').textContent = "The loop isn't complete. Draw from one open end to the other to close it.";
     }
     $('edit').hidden = !live || !state.route || editing;
-    $('undo').disabled = state.busy || !state.editHistory.length;
-    $('done-edit').disabled = state.busy || open;
-    $('done-edit').textContent = open ? 'Close the loop first' : 'Done';
     $('again').hidden = !live; // demo loops are saved, one per distance
     $('result-quality').textContent = qualityLine(state.quality);
     $('result-quality').hidden = !state.quality || open;
@@ -875,6 +955,9 @@ function render() {
     $('share').disabled = open;
     $('share').textContent = open ? 'Close the loop to share' : canShareFiles ? 'Share GPX' : 'Download GPX';
   }
+
+  $('draw-own').hidden = !live || has;
+  $('draw-own').disabled = !state.start || state.busy;
 
   // Once there's a loop, the setup folds into one line.
   $('setup').hidden = has;
@@ -893,7 +976,15 @@ function render() {
   map.getContainer().classList.toggle('editing-map', editing);
   if (editing) {
     const mi = state.miles.toFixed(2);
-    $('edit-chip').textContent = open ? `Loop open · ${mi} mi · connect the hollow circles` : `${mi} mi · loop closed`;
+    const target = state.requestedMiles;
+    $('edit-chip').textContent = state.edit.fromScratch && open
+      ? `${mi} of ${target} mi · loop open`
+      : open ? `Loop open · ${mi} mi · connect the hollow circles` : `${mi} mi · loop closed`;
+    $('undo').disabled = state.busy || !state.editHistory.length;
+    $('done-edit').disabled = state.busy || open;
+    $('done-edit').textContent = open ? 'Close the loop first' : 'Done';
+    $('finish-start').hidden = !(state.edit.fromScratch && open && state.edit.pieces.length === 1);
+    $('finish-start').disabled = state.busy;
     $('edit-chip').classList.toggle('open', open);
   }
 
@@ -907,7 +998,9 @@ function render() {
   $('grab').setAttribute('aria-label', collapsed ? 'Show the panel' : 'Hide the panel');
   if (collapsed) {
     $('peek-loop').hidden = !has;
-    $('peek-make').hidden = has;
+    $('peek-start').hidden = has;
+    $('peek-draw').hidden = !live;
+    $('peek-draw').disabled = !state.start || state.busy;
     $('peek-make').disabled = $('make').disabled;
     $('peek-make').textContent = $('make').textContent;
     $('peek-edit').hidden = !live || !state.route;

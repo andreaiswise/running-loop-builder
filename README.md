@@ -73,6 +73,11 @@ miles, and when I traveled I had to start over in a place I didn't know.
    the part you don't want with your finger, and draw a new path between
    the open ends. Your drawing snaps to real streets. The distance updates
    as you go, and the GPX stays locked until the loop is closed again.
+   You can also draw a loop yourself: tap **Draw a loop**, then trace
+   from the pin a stretch at a time. Each stroke snaps to streets, and the
+   distance shows against your target. **Finish at start** routes back to
+   the pin, choosing among a few ways back the one that reuses least of
+   what you've drawn, so the loop doesn't run out and back.
    While you edit, the panel steps aside and the tools float on the map,
    so the whole screen is map. Outside editing, swipe the panel down to a
    slim bar whenever you want to see more of the map.

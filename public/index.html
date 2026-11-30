@@ -28,7 +28,10 @@
         <button type="button" class="secondary" id="peek-edit">Edit</button>
         <button type="button" class="primary" id="peek-share">Share GPX</button>
       </div>
-      <button type="button" class="primary" id="peek-make">Make a loop</button>
+      <div class="row" id="peek-start">
+        <button type="button" class="secondary" id="peek-draw">Draw</button>
+        <button type="button" class="primary" id="peek-make">Make a loop</button>
+      </div>
     </div>
 
     <div class="panel-body" id="panel-body">
@@ -83,6 +86,7 @@
     </section>
 
     <button type="button" class="primary" id="make">Make a loop</button>
+    <button type="button" class="secondary" id="draw-own" hidden>Draw a loop</button>
     <p class="error" id="make-error" hidden></p>
     </div>
 
@@ -110,6 +114,7 @@
       <p class="edit-msg" id="edit-status" aria-live="polite"></p>
     </div>
     <div class="edit-tools">
+      <button type="button" class="secondary" id="finish-start" hidden>Finish at start</button>
       <div class="edit-row">
         <div class="tools" role="group" aria-label="Editing tool">
           <button type="button" class="tool" id="tool-erase" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21h10"/><path d="M5 15l9-9 5 5-9 9H7z"/></svg>Erase</button>
