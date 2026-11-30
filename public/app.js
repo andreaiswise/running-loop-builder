@@ -527,8 +527,8 @@ $('confirm-start').addEventListener('click', confirmStart);
 $('peek-confirm').addEventListener('click', confirmStart);
 
 
-$('flip').addEventListener('click', () => {
-  if (!state.coords) return;
+$('result-dir').addEventListener('click', () => {
+  if (!state.coords || (state.edit && !state.edit.closed)) return;
   if (state.route) {
     stopEditing();
     state.route = flipRoute(state.route);
@@ -1013,7 +1013,9 @@ function render() {
   if (has) {
     $('result-miles').textContent = state.miles.toFixed(2);
     const dir = direction(state.coords);
-    $('result-dir').textContent = dir[0].toUpperCase() + dir.slice(1);
+    const dirName = dir[0].toUpperCase() + dir.slice(1);
+    $('result-dir-text').textContent = dirName;
+    $('result-dir').setAttribute('aria-label', `${dirName}. Tap to run it the other way.`);
     $('result-warn').hidden = state.withinTolerance;
     if (!state.withinTolerance && state.requestedMiles) {
       const off = Math.abs(state.miles - state.requestedMiles).toFixed(2);
@@ -1028,11 +1030,13 @@ function render() {
       $('result-warn').textContent = `${off} mi ${way} your ${state.requestedMiles} mi target.`;
     }
     if (open) {
-      $('result-dir').textContent = 'Not a loop yet';
+      $('result-dir-text').textContent = 'Not a loop yet';
+      $('result-dir').removeAttribute('aria-label');
       $('result-warn').hidden = false;
       $('result-warn').textContent = "The loop isn't complete. Draw from one open end to the other to close it.";
     }
     $('edit').hidden = !live || !state.route || editing;
+    $('result-dir').disabled = open;
     $('again').hidden = !live; // demo loops are saved, one per distance
     $('result-quality').textContent = qualityLine(state.quality);
     $('result-quality').hidden = !state.quality || open;
@@ -1147,7 +1151,7 @@ $('grab').addEventListener('click', () => setCollapsed(!state.collapsed));
   }, { passive: true });
   panel.addEventListener('touchend', () => { startY = null; }, { passive: true });
 }
-$('peek-flip').addEventListener('click', () => $('flip').click());
+$('peek-flip').addEventListener('click', () => $('result-dir').click());
 $('peek-edit').addEventListener('click', () => $('edit').click());
 $('peek-share').addEventListener('click', () => $('share').click());
 $('peek-make').addEventListener('click', () => $('make').click());

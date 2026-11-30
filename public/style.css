@@ -159,7 +159,11 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 .result-miles { margin: 0; font-family: var(--cond); font-weight: 800; font-size: 84px; line-height: 0.85; }
 .result-tags { display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; align-items: flex-start; }
 .tag { font-family: var(--cond); font-weight: 800; font-size: 20px; padding: 2px 8px; background: var(--pink); color: var(--ink); }
-#result-dir { font-size: 17px; font-weight: 600; color: var(--muted); }
+.dir-link { margin: -8px 0; padding: 8px 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 17px; }
+.dir-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* While the loop is open there's no direction to flip. */
+.dir-link:disabled { color: var(--muted); text-decoration: none; }
+.dir-link:disabled svg { display: none; }
 .quality { margin: 0; font-size: 16px; font-weight: 600; color: var(--muted); line-height: 1.4; }
 
 .error, .warn { margin: 0; color: var(--alert); font-size: 15px; font-weight: 700; line-height: 1.4; }
