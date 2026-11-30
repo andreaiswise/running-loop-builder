@@ -269,7 +269,9 @@ function setStart(start, { move = true } = {}) {
 function goTo(place) {
   searchTurn++;
   showSuggestions([]);
-  search.value = '';
+  // Keep the place's name in the box, so it's clear where the map went.
+  search.value = place.label;
+  chosenLabel = place.label;
   search.blur();
   const zoom = ZOOM[place.kind];
   if (zoom) {
@@ -289,6 +291,7 @@ function goTo(place) {
 // waits for a short pause in typing, and ignores answers that arrive after
 // a newer one was asked for.
 const search = $('search');
+let chosenLabel = null; // the place last picked, still showing in the box
 const resultsList = $('results');
 let searchTimer = null;
 let searchTurn = 0;
@@ -353,6 +356,8 @@ search.addEventListener('focus', () => {
   // On phones the keyboard covers the bottom of the screen, so move the box
   // to the top of the panel where its suggestions have room to show.
   setTimeout(() => $('search-form').scrollIntoView({ block: 'start', behavior: 'smooth' }), 300);
+  // Still showing the place you picked: select it, so typing replaces it.
+  if (chosenLabel && search.value === chosenLabel) return search.select();
   if (search.value.trim().length >= 3) lookUp(search.value.trim());
 });
 
