@@ -147,12 +147,14 @@ function drawStart() {
 
 startPin.on('dragend', () => {
   const { lat, lng } = startPin.getLatLng();
-  setStart({ lat, lon: lng, label: 'Pin on the map' }, { move: false });
+  // Zoomed out, a pin is only a rough guess: zoom in so you can see exactly
+  // where it landed and fine-tune it.
+  setStart({ lat, lon: lng, label: 'Pin on the map' }, { move: map.getZoom() < STREET_LEVEL - 1 });
 });
 
 map.on('click', (e) => {
   if (!state.password || state.coords || state.edit) return; // ignore taps while a loop is showing or being drawn
-  setStart({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Pin on the map' }, { move: false });
+  setStart({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Pin on the map' }, { move: map.getZoom() < STREET_LEVEL - 1 });
 });
 
 // How close to zoom for each kind of search result.
@@ -264,6 +266,18 @@ $('unlock-form').addEventListener('submit', async (e) => {
 
 // ---------- choosing a start ----------
 
+// Show a point at street level in the middle of the part of the map you can
+// see: above the panel on a phone, to its right on a wide screen.
+const STREET_LEVEL = 16;
+function showPoint(lat, lon, zoom) {
+  const panel = $('panel');
+  const box = panel.hidden ? null : panel.getBoundingClientRect();
+  const wide = window.innerWidth >= 900;
+  const shift = !box ? [0, 0] : wide ? [-(box.right) / 2, 0] : [0, box.height / 2];
+  const center = map.unproject(map.project([lat, lon], zoom).add(shift), zoom);
+  map.setView(center, zoom);
+}
+
 function setStart(start, { move = true } = {}) {
   state.start = start;
   state.coords = null;
@@ -271,7 +285,7 @@ function setStart(start, { move = true } = {}) {
   $('start-chosen').hidden = false;
   render();
   drawStart();
-  if (move) map.setView([start.lat, start.lon], Math.max(map.getZoom(), 16));
+  if (move) showPoint(start.lat, start.lon, Math.max(map.getZoom(), STREET_LEVEL));
 }
 
 // A search result moves the map there. For a town or neighborhood you then
@@ -292,7 +306,7 @@ function goTo(place) {
     map.setView([place.lat, place.lon], zoom);
   } else {
     setStart(place, { move: false });
-    map.setView([place.lat, place.lon], 17);
+    showPoint(place.lat, place.lon, 17);
   }
 }
 
@@ -466,7 +480,7 @@ $('setup-change').addEventListener('click', () => {
   render();
   drawLoop();
   drawStart();
-  if (state.start) map.setView([state.start.lat, state.start.lon], 16);
+  if (state.start) showPoint(state.start.lat, state.start.lon, STREET_LEVEL);
   $('panel').scrollTop = 0;
 });
 
