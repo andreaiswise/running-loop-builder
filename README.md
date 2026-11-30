@@ -69,11 +69,17 @@ miles, and when I traveled I had to start over in a place I didn't know.
    a busy road where the map shows no sidewalk is in red, with a note to
    check for sidewalks, and tracks or paths are in dashed orange.
 3. The loop appears on a map with arrows showing which way you'll run.
-   Flip it to change direction, for example to get a hill early or late.
+   Tap the direction under the distance ("Clockwise") to run it the other
+   way, for example to get a hill early or late. **Try another** finds a
+   different loop from the same start; it says "Finding…" while it works,
+   since a search can take several seconds.
    If a loop is close but does something odd, tap **Edit route**, erase
    the part you don't want with your finger, and draw a new path between
    the open ends. Your drawing snaps to real streets. The distance updates
    as you go, and the GPX stays locked until the loop is closed again.
+   Each stroke shows as soon as it's snapped; the busy-road and sidewalk
+   check runs once, on the whole loop, after it's closed. (Checking every
+   stroke as you drew made each one wait several seconds.)
    You can also draw a loop yourself: tap **Draw a loop**, then trace
    from the pin a stretch at a time. Each stroke snaps to streets, and the
    distance shows against your target. **Finish at start** routes back to
@@ -87,15 +93,18 @@ miles, and when I traveled I had to start over in a place I didn't know.
    and redrawing turned out to be easier to control.)
 4. Share the GPX file to whatever you navigate with. On a phone it opens
    the share sheet; on a computer it downloads. GPX is the standard route
-   format, so it works with apps like [Footpath](https://footpathapp.com),
+   format, so it works with apps like [RunGo](https://rungoapp.com),
+   which reads out every turn, [Footpath](https://footpathapp.com),
    komoot and WorkOutDoors, and with Garmin and other GPS watches.
 
-## Tour and password
+## Tour, About and password
 
 Anyone can open the site and take a six-screen tour of what it does, drawn
 over a loop in Boulder, CO that was saved ahead of time, so it costs
 nothing to serve. Making loops needs a password, which keeps strangers
-from using up the free routing quota.
+from using up the free routing quota. The unlock screen says who made it
+and how to ask for the password, and **About**, in the header on every
+screen, tells the story behind it with links to the code and to me.
 
 ## Privacy
 
@@ -115,16 +124,17 @@ iPhone: iOS stops giving websites your location once the screen locks,
 which is a deliberate privacy and battery choice. The workarounds were
 keeping the screen on in a pocket or depending on an undocumented audio
 loophole. I kept the app focused on finding the route and left navigation
-to apps built for it.
+to apps built for it, like RunGo.
 
 ## What it doesn't do yet
 
-- **Check for sidewalks.** OpenStreetMap's walking routes avoid highways
-  but can still use streets without sidewalks. Look over new routes before
-  running them. Local sidewalk data, starting with the Philadelphia
-  region's [DVRPC inventory](https://walk.dvrpc.org/), is the next step.
-- Offer several loops to compare.
-- Filter by hills, show where the climbs are, or count street crossings.
+- **Know every sidewalk.** OpenStreetMap misses some sidewalks, so a loop
+  can still use a street without one, or avoid one that's fine. Look over
+  new routes before running them. Local sidewalk data, starting with the
+  Philadelphia region's [DVRPC inventory](https://walk.dvrpc.org/), is the
+  next step.
+- Offer several loops side by side to compare.
+- Filter by hills or show where the climbs are.
 - Suggest repeat laps of a shorter loop.
 
 ## Run your own copy
@@ -144,10 +154,11 @@ To put it online, import the repo into Vercel and add `ORS_API_KEY` and
 `SITE_PASSWORD` as environment variables. There's nothing to install and
 no build step.
 
-To make the demo loops, add your OpenRouteService key as a repository
-secret named `ORS_API_KEY` (Settings > Secrets and variables > Actions),
-then run **Make demo loops** from the Actions tab. It takes 15 to 20
-minutes and saves the loops to the repo. You can also run
+The tour draws on a loop saved in `public/demo/loop-3.5.json`. To remake
+the saved loops, add your OpenRouteService key as a repository secret named
+`ORS_API_KEY` (Settings > Secrets and variables > Actions), then run
+**Make demo loops** from the Actions tab. It takes 15 to 20 minutes and
+saves the loops to the repo. You can also run
 `ORS_API_KEY=your-key npm run make-demo` on your own computer.
 
 Map imagery comes from OpenStreetMap's tile servers, which are meant for
@@ -159,9 +170,10 @@ light use. If your copy gets real traffic, switch `TILES` in
 - `public/` is the whole web app in plain HTML, CSS and JavaScript, with
   [Leaflet](https://leafletjs.com) for the map. It's installable as a
   progressive web app.
-- `api/` holds three small server functions: `loop` (make a loop),
-  `geocode` (address search) and `unlock` (check the password). They keep
-  the routing key off the page.
+- `api/` holds five small server functions: `loop` (make a loop), `route`
+  (snap a drawn stroke to streets), `roads` (check a drawn loop for busy
+  roads and sidewalks), `geocode` (address search) and `unlock` (check the
+  password). They keep the routing key off the page.
 - `public/lib/` holds code the server and the page share, for GPX files
   and loop geometry.
 
