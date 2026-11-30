@@ -1037,7 +1037,7 @@ function render() {
 // then fine-tune. Gone once there's a loop (and in the demo, which starts
 // in Boulder).
 const START_STEPS = {
-  1: 'Search for a town to start',
+  1: 'Search or tap the map to start',
   2: 'Tap the map where you’ll start',
   3: 'Drag the pin to adjust',
 };
