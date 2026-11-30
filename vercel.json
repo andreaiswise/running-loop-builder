@@ -1,6 +1,7 @@
 {
   "functions": {
     "api/loop.js": { "maxDuration": 30 },
-    "api/route.js": { "maxDuration": 20 }
+    "api/route.js": { "maxDuration": 20 },
+    "api/roads.js": { "maxDuration": 20 }
   }
 }

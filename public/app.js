@@ -656,8 +656,30 @@ function applyEdit(next) {
     state.miles = state.quality.miles;
     state.edited = true;
     if (state.requestedMiles) state.withinTolerance = Math.abs(state.miles - state.requestedMiles) <= 0.1;
+    if (state.route.crossings === null) checkRoads(state.route);
   } else {
     state.miles = totalMiles(next);
+  }
+  render();
+  drawLoop({ fit: false });
+}
+
+// Drawn strokes come back without the busy-road and sidewalk check, so they
+// show right away. Once the loop is closed, check the whole loop in the
+// background and fill in the warnings. If the loop has changed by the time
+// the answer arrives, it's dropped; the next closed loop gets its own check.
+async function checkRoads(route) {
+  state.checkingRoads = route;
+  try {
+    const r = await post('/api/roads', { coords: route.coords, waytypes: route.waytypes });
+    if (state.route !== route) return;
+    state.route = { ...route, waytypes: r.waytypes, crossings: r.crossings };
+    state.coords = state.route.coords;
+    state.quality = summarize(state.route);
+  } catch {
+    // The loop still works without it; the summary just skips crossings.
+  } finally {
+    if (state.checkingRoads === route) state.checkingRoads = null;
   }
   render();
   drawLoop({ fit: false });
@@ -815,12 +837,12 @@ async function finishDraw(done) {
   try {
     let r;
     try {
-      r = await post('/api/route', { points: route });
+      r = await post('/api/route', { points: route, roads: false });
     } catch (err) {
       if (err.status !== 429) throw err;
       $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
       await new Promise((ok) => setTimeout(ok, 20000));
-      r = await post('/api/route', { points: route });
+      r = await post('/api/route', { points: route, roads: false });
     }
     const drawn = densify(straightenHops(trimSpurs(r)));
     const result = from.end === 'pin' ? { state: startWith(drawn) } : connect(state.edit, from, to, drawn);
@@ -863,12 +885,12 @@ $('finish-start').addEventListener('click', async () => {
   try {
     let r;
     try {
-      r = await post('/api/route', { points: [from.point, to.point], avoid });
+      r = await post('/api/route', { points: [from.point, to.point], avoid, roads: false });
     } catch (err) {
       if (err.status !== 429) throw err;
       $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
       await new Promise((ok) => setTimeout(ok, 20000));
-      r = await post('/api/route', { points: [from.point, to.point], avoid });
+      r = await post('/api/route', { points: [from.point, to.point], avoid, roads: false });
     }
     const drawn = densify(straightenHops(trimSpurs(r)));
     const result = connect(state.edit, from, to, drawn);
@@ -972,6 +994,8 @@ function qualityLine(q) {
   if (q.crossings) {
     const n = q.crossings.length;
     parts.push(n ? `${n} major-road crossing${n === 1 ? '' : 's'} (!)` : 'no major-road crossings');
+  } else if (state.checkingRoads && state.checkingRoads === state.route) {
+    parts.push('checking for busy roads…');
   }
   if (q.questionableMiles >= 0.05) parts.push(`${q.questionableMiles.toFixed(2)} mi on paths or tracks (dashed orange)`);
   if (q.repeatedMiles >= 0.1) parts.push(`${q.repeatedMiles.toFixed(2)} mi run twice`);

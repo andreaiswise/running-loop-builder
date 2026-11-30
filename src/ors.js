@@ -102,17 +102,18 @@ function parseFeature(feature) {
   };
 }
 
-// A route through the given points in order, for editing a loop. Comes
-// with its own crossings check around the new stretch.
-export async function routeThrough({ apiKey, points, fetchImpl = fetch }) {
+// A route through the given points in order, for editing a loop. With
+// `roads: false` it skips the crossings and sidewalk check, so a drawn
+// stroke shows right away; the page checks the whole loop afterward.
+export async function routeThrough({ apiKey, points, roads = true, fetchImpl = fetch }) {
   const route = straightenHops(await walkRoute({ apiKey, coordinates: points, fetchImpl }));
-  return withRoadData(route, fetchImpl);
+  return roads ? withRoadData(route, fetchImpl) : { ...route, crossings: null };
 }
 
 // The way back to the start when you draw a loop yourself: of a few
 // different routes, the one that reuses least of what you've already drawn
 // (`avoid`, [[lon, lat], ...]), so the loop doesn't run out and back.
-export async function routeBack({ apiKey, from, to, avoid = [], fetchImpl = fetch }) {
+export async function routeBack({ apiKey, from, to, avoid = [], roads = true, fetchImpl = fetch }) {
   const options = await walkRoute({ apiKey, coordinates: [from, to], alternatives: true, fetchImpl });
   const scored = options.map((r) => {
     const route = straightenHops(trimSpurs(r));
@@ -122,11 +123,13 @@ export async function routeBack({ apiKey, from, to, avoid = [], fetchImpl = fetc
     return { route, reused, score: route.meters + reused * 4 };
   });
   scored.sort((a, b) => a.score - b.score);
-  return { ...(await withRoadData(scored[0].route, fetchImpl)), reusedMeters: Math.round(scored[0].reused) };
+  const best = roads ? await withRoadData(scored[0].route, fetchImpl) : { ...scored[0].route, crossings: null };
+  return { ...best, reusedMeters: Math.round(scored[0].reused) };
 }
 
-// Crossings and sidewalk tags around a new stretch.
-async function withRoadData(route, fetchImpl) {
+// Crossings and sidewalk tags along a route: a new stretch, or a whole loop
+// you drew yourself.
+export async function withRoadData(route, fetchImpl = fetch) {
   const lons = route.coords.map((c) => c[0]);
   const lats = route.coords.map((c) => c[1]);
   const center = [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];

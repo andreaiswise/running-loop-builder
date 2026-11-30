@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findLoop, searchAddress, routeThrough } from '../src/ors.js';
+import { findLoop, searchAddress, routeThrough, withRoadData } from '../src/ors.js';
 import { direction, reverseLoop, METERS_PER_MILE } from '../public/lib/geo.js';
 import { toGpx } from '../public/lib/gpx.js';
 import { DEMO_START, fakeFetch } from './helpers.js';
@@ -159,6 +159,19 @@ test('routes through edit points in order and says where it passed each', async 
   assert.deepEqual(r.coords[0], points[0]);
   assert.ok(Array.isArray(r.crossings));
   assert.ok(r.steps.every((s) => Array.isArray(s.way_points)));
+});
+
+test('a drawn stroke can skip the road check, and the whole loop gets it later', async () => {
+  const { impl, overpassCalls } = fakeFetch();
+  const [lon, lat] = DEMO_START;
+  const points = [[lon, lat], [lon + 0.01, lat + 0.005], [lon + 0.02, lat]];
+  const fast = await routeThrough({ apiKey: 'k', points, roads: false, fetchImpl: impl });
+  assert.equal(overpassCalls.length, 0);
+  assert.equal(fast.crossings, null);
+  const checked = await withRoadData(fast, impl);
+  assert.equal(overpassCalls.length, 1);
+  assert.ok(Array.isArray(checked.crossings));
+  assert.equal(checked.coords.length, fast.coords.length);
 });
 
 test('a new loop comes with what the page needs to edit it', async () => {
