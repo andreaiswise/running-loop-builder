@@ -1,8 +1,9 @@
 // Loop Builder web app.
-// Demo mode shows saved sample loops. With the password, it asks the server
-// for real loops from wherever you choose to start.
+// Without the password, a short tour shows what it does over a saved loop.
+// With the password, it asks the server for real loops from wherever you
+// choose to start.
 
-import { direction, reverseLoop, haversine } from './lib/geo.js';
+import { direction, reverseLoop, haversine, lineLength } from './lib/geo.js';
 import { toGpx } from './lib/gpx.js';
 import { flipRoute, summarize } from './lib/legs.js';
 import { trimSpurs } from './lib/spurs.js';
@@ -16,22 +17,11 @@ const TILES = {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 };
 
-// Demo mode uses saved loops from Boulder, CO in half-mile steps
-// (see scripts/make-demo.js), so visitors never use the routing quota.
-const DEMO = {
-  start: { lat: 40.0176, lon: -105.2797 },
-  distances: [],
-};
-fetch('/demo/index.json')
-  .then((r) => r.json())
-  .then((d) => { DEMO.distances = d.distances || []; })
-  .catch(() => {});
-
-// Closest saved demo distance to what was typed.
-function demoDistance(typed) {
-  if (!DEMO.distances.length) return null;
-  return DEMO.distances.reduce((best, d) => (Math.abs(d - typed) < Math.abs(best - typed) ? d : best));
-}
+// The tour draws on a loop saved ahead of time from a public spot in
+// Boulder, CO (see scripts/make-demo.js), so visitors never use the routing
+// quota.
+const TOUR_LOOP = '/demo/loop-3.5.json';
+const TOUR_SEEN_KEY = 'loop-builder-toured';
 
 const PASSWORD_KEY = 'loop-builder-password';
 const $ = (id) => document.getElementById(id);
@@ -43,7 +33,6 @@ const state = {
   miles: null,
   withinTolerance: true,
   seed: null,
-  demoVariant: 0,
   note: '',
   route: null,       // the loop with road types and turns, when it can be edited
   edit: null,        // while editing: { pieces, closed } (see lib/pieces.js)
@@ -70,13 +59,13 @@ const layer = L.layerGroup().addTo(map);
 // Keep the loop in the part of the map the panel doesn't cover. If the panel
 // leaves too little room, fit to a strip at least 140px tall anyway, so the
 // map zooms out to show the loop instead of zooming into one corner of it.
-function panelPadding() {
-  const panel = $('panel');
+// `top` leaves room for anything floating at the top of the map.
+function panelPadding(panel = $('panel'), top = 24) {
   const box = map.getSize();
   const wide = window.matchMedia('(min-width: 900px)').matches;
-  if (wide) return { paddingTopLeft: [panel.offsetWidth + 40, 30], paddingBottomRight: [30, 30] };
-  const covered = Math.min(panel.getBoundingClientRect().height, box.y - 24 - 140);
-  return { paddingTopLeft: [24, 24], paddingBottomRight: [24, Math.max(24, covered + 24)] };
+  if (wide) return { paddingTopLeft: [panel.offsetWidth + 40, top], paddingBottomRight: [30, 30] };
+  const covered = Math.min(panel.getBoundingClientRect().height, box.y - top - 140);
+  return { paddingTopLeft: [24, top], paddingBottomRight: [24, Math.max(24, covered + 24)] };
 }
 
 // Evenly spaced arrows along the route, about one every half mile.
@@ -206,7 +195,7 @@ async function post(path, body = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/api/unlock') {
     lock();
-    throw new Error('The password stopped working, so you are back in demo mode.');
+    throw new Error('The password stopped working, so Loop Builder locked again.');
   }
   if (!res.ok) {
     const err = new Error(data.error || `Something went wrong (${res.status})`);
@@ -235,13 +224,11 @@ function lock() {
   layer.clearLayers();
   startPin.remove();
   render();
+  showTour('unlock');
 }
 
 $('lock-toggle').addEventListener('click', () => {
-  if (state.password) return lock();
-  const form = $('unlock-form');
-  form.hidden = !form.hidden;
-  if (!form.hidden) $('password').focus();
+  if (state.password) lock();
 });
 
 $('unlock-form').addEventListener('submit', async (e) => {
@@ -252,16 +239,16 @@ $('unlock-form').addEventListener('submit', async (e) => {
     await post('/api/unlock');
     savePassword(attempt);
     $('password').value = '';
-    $('unlock-form').hidden = true;
     $('unlock-error').hidden = true;
+    hideTour();
     state.start = null;
     state.coords = null;
     state.route = null;
     state.townChosen = false;
     state.town = null;
     state.startConfirmed = false;
-    // Leave the Boulder demo: zoom out to the whole country, so the first
-    // step is finding your own town.
+    // Leave the tour's Boulder loop: zoom out to the whole country, so the
+    // first step is finding your own town.
     map.setView([39.5, -98.35], 4);
     render();
     layer.clearLayers();
@@ -431,35 +418,23 @@ async function makeLoop({ newSeed = false } = {}) {
   again.textContent = 'Finding…';
   try {
     let data;
-    if (!state.password) {
-      const typed = typedMiles;
-      const mi = demoDistance(typed);
-      if (mi == null) throw new Error('Demo loops are still loading. Try again in a moment.');
-      const res = await fetch(`/demo/loop-${mi}.json`);
-      if (!res.ok) throw new Error('That demo loop is missing.');
-      const saved = await res.json();
-      const variant = saved.variants[state.demoVariant % saved.variants.length];
-      data = { ...variant, seed: null };
-      state.note = mi !== typed ? `The demo has loops in half-mile steps, so this is the ${mi} mi loop.` : '';
-    } else {
-      state.note = '';
-      if (!state.start) throw new Error('Choose where to start first.');
-      const miles = typedMiles;
-      state.requestedMiles = miles;
-      data = await post('/api/loop', {
-        lat: state.start.lat,
-        lon: state.start.lon,
-        miles,
-        seed: newSeed || state.seed == null ? undefined : state.seed,
-      });
-    }
+    state.note = '';
+    if (!state.start) throw new Error('Choose where to start first.');
+    const miles = typedMiles;
+    state.requestedMiles = miles;
+    data = await post('/api/loop', {
+      lat: state.start.lat,
+      lon: state.start.lon,
+      miles,
+      seed: newSeed || state.seed == null ? undefined : state.seed,
+    });
     stopEditing();
     state.coords = data.coords;
     state.quality = data.quality || null;
     state.route = data.waytypes
       ? { coords: data.coords, waytypes: data.waytypes, steps: data.steps || [], crossings: data.quality?.crossings ?? null }
       : null;
-    // Saved demo loops predate sidestep folding; clean them up here.
+    // Fold away any sidesteps the server's cleanup missed.
     if (state.route) {
       const clean = straightenHops(state.route);
       if (clean.straightened) {
@@ -488,14 +463,9 @@ async function makeLoop({ newSeed = false } = {}) {
 }
 
 $('make').addEventListener('click', () => {
-  state.demoVariant = 0;
   makeLoop({ newSeed: true });
 });
 $('again').addEventListener('click', () => {
-  if (!state.password) {
-    state.demoVariant += 1; // each demo distance has more than one saved loop
-    return makeLoop();
-  }
   if (state.seed == null) return makeLoop({ newSeed: true });
   state.seed += 10; // jump past the seeds already tried
   makeLoop();
@@ -1017,7 +987,7 @@ function startName() {
 
 function render() {
   const live = !!state.password;
-  // Unlocked: a padlock icon to lock again. Demo: a plain "Unlock" link.
+  // Unlocked: a padlock icon to lock again. (Locked, the tour shows instead.)
   const lockBtn = $('lock-toggle');
   if (lockBtn.dataset.live !== String(live)) {
     lockBtn.dataset.live = String(live);
@@ -1025,7 +995,7 @@ function render() {
     lockBtn.innerHTML = live ? LOCK_ICON : 'Unlock';
     lockBtn.setAttribute('aria-label', live ? 'Lock' : 'Unlock');
   }
-  $('demo-note').hidden = live;
+  $('tour').hidden = live;
 
   const has = !!state.coords;
   // Which screen: 1 where you start, 2 how far and find or draw, or the loop.
@@ -1072,7 +1042,6 @@ function render() {
     }
     $('edit').hidden = !live || !state.route || editing;
     $('result-dir').disabled = open;
-    $('again').hidden = !live; // demo loops are saved, one per distance
     $('result-quality').textContent = qualityLine(state.quality);
     $('result-quality').hidden = !state.quality || open;
     $('result-note').textContent = state.note;
@@ -1091,7 +1060,7 @@ function render() {
   // Editing: the panel steps aside and the tools float on the map.
   const editing = !!state.edit;
   const open = editing && !state.edit.closed;
-  $('panel').hidden = editing;
+  $('panel').hidden = editing || !live;
   $('edit-overlay').hidden = !editing;
   map.getContainer().classList.toggle('editing-map', editing);
   if (editing) {
@@ -1142,7 +1111,7 @@ function render() {
 }
 
 // The prompt on the map while you set a start: find a town, tap the map,
-// then fine-tune. Gone once there's a loop (and in the demo, which starts
+// then fine-tune. Gone once there's a loop (and in the tour, which starts
 // in Boulder).
 const START_STEPS = {
   1: 'Search or tap map to start',
@@ -1191,9 +1160,178 @@ $('peek-edit').addEventListener('click', () => $('edit').click());
 $('peek-share').addEventListener('click', () => $('share').click());
 $('peek-make').addEventListener('click', () => $('make').click());
 
+// ---------- the tour, for visitors without the password ----------
+
+// Six screens over a saved loop, then the unlock screen. Each screen sets
+// up the map to show what it describes.
+const TOUR = [
+  {
+    title: 'Any distance, from your door',
+    text: 'Drop a pin anywhere in the US and type any distance, from half a mile to a marathon.',
+    show: 'pin',
+  },
+  {
+    title: 'Loops you can actually run',
+    text: 'Quiet streets with sidewalks, few turns, no dead-end out-and-backs. Anything worth checking is marked in red. Not your style? Try another.',
+    show: 'loop',
+  },
+  {
+    title: 'Flip it',
+    text: 'Tap the direction under the distance to run the same loop the other way. Get the hill early, or save it for the end.',
+    show: 'flipped',
+  },
+  {
+    title: 'Fix what you don’t like',
+    text: 'Tap Edit route, erase a stretch with your finger, then draw a new path. It snaps to real streets as you go.',
+    show: 'erased',
+  },
+  {
+    title: 'Or draw your own',
+    text: 'Trace it from the pin a stretch at a time, and Finish at start brings you home without retracing your steps.',
+    show: 'half',
+  },
+  {
+    title: 'Take it with you',
+    text: 'Share the route to your running app as a GPX file. RunGo’s free app reads out every turn.',
+    show: 'file',
+  },
+];
+
+const tour = { at: null, loop: null, loading: null };
+
+for (let i = 0; i < TOUR.length; i++) $('tour-bar').append(document.createElement('span'));
+
+function loadTourLoop() {
+  tour.loading ??= fetch(TOUR_LOOP)
+    .then((r) => r.json())
+    .then((saved) => { tour.loop = saved.variants[0]; })
+    .catch(() => {});
+  return tour.loading;
+}
+
+// `at` is a screen number from 0, or 'unlock'.
+async function showTour(at) {
+  const first = tour.at === null;
+  tour.at = at;
+  const unlock = at === 'unlock';
+  $('tour').hidden = false;
+  document.body.classList.add('touring');
+  $('tour-step').hidden = unlock;
+  $('unlock-form').hidden = !unlock;
+  if (unlock) {
+    try { localStorage.setItem(TOUR_SEEN_KEY, '1'); } catch {}
+  } else {
+    const step = TOUR[at];
+    $('tour-count').textContent = `How it works · ${at + 1} of ${TOUR.length}`;
+    [...$('tour-bar').children].forEach((bar, i) => bar.classList.toggle('done', i <= at));
+    $('tour-title').textContent = step.title;
+    $('tour-text').textContent = step.text;
+    $('tour-back').hidden = at === 0;
+    $('tour-next').textContent = at === TOUR.length - 1 ? 'Unlock' : 'Next';
+  }
+  // Move focus to the new screen's title, except on first load.
+  if (!first) $(unlock ? 'unlock-title' : 'tour-title').focus({ preventScroll: true });
+  await loadTourLoop();
+  if (tour.at === at) drawTour({ fit: first || unlock });
+}
+
+function hideTour() {
+  tour.at = null;
+  document.body.classList.remove('touring');
+  $('tour').hidden = true;
+  $('tour-chip').hidden = true;
+  $('tour-card').hidden = true;
+}
+
+const TOUR_FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+
+function tourChip(kind, text) {
+  const chip = $('tour-chip');
+  chip.className = `tour-chip ${kind}`;
+  chip.textContent = '';
+  if (kind === 'start') {
+    const n = document.createElement('span');
+    n.className = 'step';
+    n.textContent = '3';
+    chip.append(n);
+  }
+  if (kind === 'file') chip.insertAdjacentHTML('afterbegin', TOUR_FILE_ICON);
+  chip.append(text);
+  chip.hidden = false;
+}
+
+function drawTour({ fit = false } = {}) {
+  layer.clearLayers();
+  startPin.remove();
+  $('tour-chip').hidden = true;
+  $('tour-card').hidden = true;
+  const loop = tour.loop;
+  if (!loop) return;
+  const coords = loop.coords;
+  const last = coords.length - 1;
+  const miles = (c) => (lineLength(c) / 1609.344).toFixed(2);
+  const line = (c) => {
+    const latlngs = c.map(toLatLng);
+    L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(layer);
+    L.polyline(latlngs, { color: '#5212d6', weight: 5, interactive: false }).addTo(layer);
+    for (const a of arrowPoints(c)) {
+      L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
+    }
+  };
+  const openEnd = (c) => L.marker(toLatLng(c), { icon: openEndIcon, keyboard: false, interactive: false }).addTo(layer);
+
+  const show = tour.at === 'unlock' ? 'loop' : TOUR[tour.at].show;
+  if (show === 'pin') {
+    tourChip('start', 'Drag the pin to adjust');
+  } else if (show === 'flipped') {
+    const flipped = reverseLoop(coords);
+    line(flipped);
+    const dir = direction(flipped);
+    $('tour-card-dir').textContent = dir[0].toUpperCase() + dir.slice(1);
+    $('tour-card').querySelector('.result-miles').textContent = loop.miles.toFixed(2);
+    $('tour-card').hidden = false;
+  } else if (show === 'erased') {
+    // A stretch erased from the far side of the loop, waiting for a new path.
+    const a = Math.round(last * 0.42), b = Math.round(last * 0.62);
+    const before = coords.slice(0, a + 1), after = coords.slice(b);
+    L.polyline([toLatLng(coords[a]), toLatLng(coords[b])], { color: '#5d6474', weight: 3, dashArray: '4 8', interactive: false }).addTo(layer);
+    line(before);
+    line(after);
+    openEnd(coords[a]);
+    openEnd(coords[b]);
+    const left = (lineLength(before) + lineLength(after)) / 1609.344;
+    tourChip('open', `Loop open · ${left.toFixed(2)} mi`);
+  } else if (show === 'half') {
+    const part = coords.slice(0, Math.round(last * 0.5) + 1);
+    line(part);
+    openEnd(part.at(-1));
+    tourChip('open', `${miles(part)} of 3.5 mi · loop open`);
+  } else {
+    line(coords);
+    if (show === 'file') {
+      tourChip('file', `loop-${loop.miles.toFixed(2).replace('.', '-')}mi-${direction(coords)}.gpx`);
+    }
+  }
+  const [lon, lat] = coords[0];
+  L.marker([lat, lon], { icon: startIcon, keyboard: false, interactive: false }).addTo(layer);
+  if (fit) {
+    const bounds = L.latLngBounds(coords.map(toLatLng));
+    map.fitBounds(bounds, { ...panelPadding($('tour'), 150), animate: false });
+  }
+}
+
+$('tour-next').addEventListener('click', () => {
+  showTour(tour.at === TOUR.length - 1 ? 'unlock' : tour.at + 1);
+});
+$('tour-back').addEventListener('click', () => { if (tour.at > 0) showTour(tour.at - 1); });
+$('tour-skip').addEventListener('click', () => showTour('unlock'));
+$('tour-again').addEventListener('click', () => showTour(0));
+
 render();
 if (!state.password) {
-  map.setView([DEMO.start.lat, DEMO.start.lon], 14);
+  let seen = false;
+  try { seen = localStorage.getItem(TOUR_SEEN_KEY) === '1'; } catch {}
+  showTour(seen ? 'unlock' : 0);
 }
 
 if ('serviceWorker' in navigator) {

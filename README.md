@@ -90,11 +90,11 @@ miles, and when I traveled I had to start over in a place I didn't know.
    format, so it works with apps like [Footpath](https://footpathapp.com),
    komoot and WorkOutDoors, and with Garmin and other GPS watches.
 
-## Demo mode and password
+## Tour and password
 
-Anyone can open the site and try it: pick any distance from 1 to 26.2
-miles and get a loop starting in Boulder, CO. Demo loops are saved ahead of
-time for every half mile, so they cost nothing to serve. Starting anywhere else needs a password, which keeps strangers
+Anyone can open the site and take a six-screen tour of what it does, drawn
+over a loop in Boulder, CO that was saved ahead of time, so it costs
+nothing to serve. Making loops needs a password, which keeps strangers
 from using up the free routing quota.
 
 ## Privacy
@@ -105,7 +105,7 @@ from using up the free routing quota.
   of a request, not the URL, so they don't end up in server logs, and
   nothing is saved.
 - The password is remembered only in your own browser.
-- The demo and screenshots use a public spot in Boulder.
+- The tour and screenshots use a public spot in Boulder.
 
 ## What I decided not to build
 

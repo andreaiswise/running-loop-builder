@@ -86,10 +86,8 @@ h1 {
 }
 .badge.live { background: var(--pink); border-color: var(--pink); color: var(--ink); }
 
-.demo-note { margin: 0; font-size: 15px; color: var(--muted); line-height: 1.4; }
-
 .field { display: flex; flex-direction: column; gap: 8px; }
-.label, .unlock label {
+.label, .tour-unlock label {
   font-family: var(--cond); font-weight: 700; font-size: 15px; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--muted);
 }
@@ -263,8 +261,82 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 .leaflet-bar a { color: var(--violet); font-weight: 800; }
 
 /* Unlock form */
-.unlock { display: flex; flex-direction: column; gap: 8px; }
-.unlock .primary { font-size: 20px; padding: 0 18px; }
+
+/* ---------- the tour, for visitors without the password ---------- */
+.tour {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+  max-height: 70dvh; overflow-y: auto;
+  background: var(--violet); border-top: 4px solid var(--lime); color: var(--text);
+  box-shadow: 0 -6px 24px rgba(26, 13, 23, 0.3);
+  padding: 18px 18px calc(28px + env(safe-area-inset-bottom));
+}
+@media (min-width: 900px) {
+  .tour {
+    left: 20px; right: auto; top: auto; bottom: 20px; width: 380px;
+    box-shadow: 0 6px 24px rgba(26, 13, 23, 0.3);
+  }
+}
+.tour-step, .tour-unlock { display: flex; flex-direction: column; gap: 14px; }
+.tour-step[hidden], .tour-unlock[hidden] { display: none; }
+.tour-top { display: flex; align-items: center; gap: 12px; }
+.tour-top .link { color: var(--text); padding: 10px 0; }
+.tour-eyebrow {
+  margin: 0; font-family: var(--cond); font-weight: 700; font-size: 15px;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.tour-bar { display: flex; gap: 4px; }
+.tour-bar span { flex: 1; height: 5px; background: var(--field); }
+.tour-bar span.done { background: var(--lime); }
+.tour-title { font-size: 38px; line-height: 0.95; outline: none; padding-bottom: 0.05em; }
+.tour-text { margin: 0; font-size: 17px; font-weight: 500; line-height: 1.4; color: var(--muted); }
+.tour .row > button { flex: 1; }
+.tour-unlock .row input { flex: 1; min-width: 0; }
+.tour-unlock .primary { font-size: 20px; padding: 0 18px; }
+.tour-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.tour-links .link, .tour-links a {
+  margin: 0; padding: 6px 0; color: var(--lime); font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* What the tour points at, floating over the map. */
+.tour-chip {
+  position: fixed; z-index: 999; left: 0; right: 0;
+  top: calc(36px + env(safe-area-inset-top));
+  width: fit-content; max-width: calc(100% - 32px); margin: 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 16px;
+  font-family: var(--cond); font-weight: 800; font-size: 19px; letter-spacing: 0.03em; text-transform: uppercase;
+  background: var(--violet); color: var(--text);
+  box-shadow: 0 6px 18px rgba(26, 13, 23, 0.35); pointer-events: none;
+}
+.tour-chip[hidden] { display: none; }
+.tour-chip.start { padding-left: 8px; }
+.tour-chip.open { background: var(--pink); color: var(--ink); }
+.tour-chip.file {
+  background: #fff; color: var(--ink); padding: 10px 14px;
+  font-family: var(--body); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+.tour-chip.file svg { width: 22px; height: 22px; fill: none; stroke: var(--violet); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.tour-card {
+  position: fixed; z-index: 999; left: 18px; right: 18px; max-width: 360px; margin: 0 auto;
+  top: calc(36px + env(safe-area-inset-top));
+  display: flex; align-items: flex-end; gap: 12px; padding: 14px 16px;
+  background: var(--violet); color: var(--text); border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(26, 13, 23, 0.35); pointer-events: none;
+}
+.tour-card[hidden] { display: none; }
+.tour-card .result-miles { font-size: 58px; padding-bottom: 0.1em; }
+.tour-card .result-tags { gap: 8px; }
+.tour-card .tag { font-size: 18px; }
+.tour-tap { position: relative; color: var(--lime); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 0; margin: 0; padding: 0; }
+.tour-tap::after {
+  content: ''; position: absolute; inset: -9px -10px; border: 3px solid var(--pink); border-radius: 22px;
+}
+.tour-card-hint {
+  margin: 0 0 4px auto; text-align: right; line-height: 1.1; white-space: nowrap;
+  font-family: var(--cond); font-weight: 700; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+}
+@media (min-width: 900px) { .tour-chip, .tour-card { left: 400px; } }
 
 .tag { text-transform: uppercase; }
 /* Long labels in tight spots stay on one line. */
@@ -323,3 +395,12 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 /* Collapsed bar */
 #peek-confirm { width: 100%; }
 #peek-start > button { flex: 1; }
+.tour-chip .step {
+  flex: none; width: 28px; height: 28px; border-radius: 2px;
+  background: var(--lime); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+}
+/* The tour's map is an illustration: no zoom buttons in the way. */
+.touring .leaflet-control-zoom { display: none; }
+/* Smallest phones: the pink ring says "tap" on its own. */
+@media (max-width: 359px) { .tour-card-hint { display: none; } }
