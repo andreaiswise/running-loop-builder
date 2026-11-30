@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Loop Builder</title>
   <meta name="description" content="Running loops of an exact distance that start and end where you are.">
-  <meta name="theme-color" content="#1f2a44">
+  <meta name="theme-color" content="#5212d6">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Loops">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/vendor/leaflet.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -50,7 +51,7 @@
       <label for="password">Password</label>
       <div class="row">
         <input id="password" type="password" autocomplete="current-password" required>
-        <button type="submit">Unlock</button>
+        <button type="submit" class="primary">Unlock</button>
       </div>
       <p class="error" id="unlock-error" hidden>That password didn't work.</p>
     </form>
@@ -76,10 +77,10 @@
     </section>
 
     <section class="field">
-      <label class="label" for="miles">Distance (miles)</label>
+      <label class="label" for="miles">Miles</label>
       <div class="stepper">
         <button type="button" class="secondary" data-step="-0.5" aria-label="Half a mile less">−</button>
-        <input id="miles" type="number" inputmode="decimal" min="0.5" max="26.2" step="0.5" value="3">
+        <div class="bib"><input id="miles" type="number" inputmode="decimal" min="0.5" max="26.2" step="0.5" value="3"></div>
         <button type="button" class="secondary" data-step="0.5" aria-label="Half a mile more">+</button>
       </div>
     </section>
@@ -92,7 +93,13 @@
     </div>
 
     <section class="result" id="result" hidden>
-      <p class="result-line"><strong id="result-miles"></strong> <span id="result-dir"></span></p>
+      <div class="result-head">
+        <p class="result-miles" id="result-miles"></p>
+        <div class="result-tags">
+          <span class="tag">Miles</span>
+          <span id="result-dir"></span>
+        </div>
+      </div>
       <p class="quality" id="result-quality" hidden></p>
       <p class="warn" id="result-warn" hidden>Closest we could get to your distance.</p>
       <p class="fine" id="result-note" hidden></p>

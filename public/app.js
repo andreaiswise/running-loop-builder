@@ -113,7 +113,7 @@ function arrowIcon(angle) {
     iconSize: [22, 22],
     iconAnchor: [11, 11],
     html: `<svg width="22" height="22" viewBox="-11 -11 22 22" style="transform: rotate(${angle.toFixed(1)}deg)">
-      <path d="M-7,-7 L8,0 L-7,7 L-3,0 Z" fill="#3ccf9a" stroke="#1f2a44" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M-7,-7 L8,0 L-7,7 L-3,0 Z" fill="#d2ff1c" stroke="#1a0d17" stroke-width="1.5" stroke-linejoin="round"/>
     </svg>`,
   });
 }
@@ -162,7 +162,7 @@ function drawLoop({ fit = true } = {}) {
   if (state.edit) return drawEditing();
   const latlngs = state.coords.map(([lon, lat]) => [lat, lon]);
   L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(layer);
-  const line = L.polyline(latlngs, { color: '#1f2a44', weight: 5 }).addTo(layer);
+  const line = L.polyline(latlngs, { color: '#5212d6', weight: 5 }).addTo(layer);
   // Stretches on tracks or unmapped paths: dashed orange, so you can check
   // them before you run. Major-road crossings get a small warning dot.
   for (const [from, to] of state.quality?.noSidewalk || []) {
@@ -604,7 +604,7 @@ function drawEditing() {
   for (const p of e.pieces) {
     const latlngs = p.coords.map(toLatLng);
     L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(layer);
-    L.polyline(latlngs, { color: '#1f2a44', weight: 5, interactive: false }).addTo(layer);
+    L.polyline(latlngs, { color: '#5212d6', weight: 5, interactive: false }).addTo(layer);
     for (const a of arrowPoints(p.coords)) {
       L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
     }
@@ -688,7 +688,7 @@ mapEl.addEventListener('pointercancel', endStroke, true);
 function strokeStyle() {
   return state.tool === 'erase'
     ? { color: '#c0262d', weight: ERASE_RADIUS * 2, opacity: 0.25, lineCap: 'round', interactive: false }
-    : { color: '#3ccf9a', weight: 5, dashArray: '2 8', lineCap: 'round', interactive: false };
+    : { color: '#5212d6', weight: 5, dashArray: '2 8', lineCap: 'round', interactive: false };
 }
 
 function eraseNear(pt) {
@@ -924,8 +924,8 @@ function render() {
   $('result').hidden = !has;
   map.getContainer().classList.toggle('picking', live && !has);
   if (has) {
-    $('result-miles').textContent = `${state.miles.toFixed(2)} mi`;
-    $('result-dir').textContent = `· ${direction(state.coords)}`;
+    $('result-miles').textContent = state.miles.toFixed(2);
+    $('result-dir').textContent = direction(state.coords);
     $('result-warn').hidden = state.withinTolerance;
     if (!state.withinTolerance && state.requestedMiles) {
       const off = Math.abs(state.miles - state.requestedMiles).toFixed(2);
@@ -940,7 +940,7 @@ function render() {
       $('result-warn').textContent = `${off} mi ${way} your ${state.requestedMiles} mi target.`;
     }
     if (open) {
-      $('result-dir').textContent = '· not a loop yet';
+      $('result-dir').textContent = 'not a loop yet';
       $('result-warn').hidden = false;
       $('result-warn').textContent = "The loop isn't complete. Draw from one open end to the other to close it.";
     }
