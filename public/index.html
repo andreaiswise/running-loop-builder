@@ -64,7 +64,6 @@
     <section class="field" id="start-field">
       <span class="label">Start and finish</span>
       <div class="start-real" id="start-real">
-        <p class="hint" id="start-hint">Find your town, then tap the map where you want to start and finish. Drag the pin to fine-tune.</p>
         <form class="search" id="search-form" role="search">
           <input id="search" type="search" placeholder="Town, neighborhood or place"
             autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
@@ -85,8 +84,10 @@
       </div>
     </section>
 
-    <button type="button" class="primary" id="make">Make a loop</button>
-    <button type="button" class="secondary" id="draw-own" hidden>Draw a loop</button>
+    <div class="row make-row">
+      <button type="button" class="secondary" id="draw-own" hidden>Draw a loop</button>
+      <button type="button" class="primary" id="make">Make a loop</button>
+    </div>
     <p class="error" id="make-error" hidden></p>
     </div>
 

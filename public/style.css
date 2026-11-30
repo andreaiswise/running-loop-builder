@@ -234,3 +234,6 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 #peek-start > .secondary { flex: 1; }
 #peek-start > .primary { flex: 2; padding: 10px 14px; }
 #finish-start { width: 100%; min-height: 44px; }
+
+/* Draw a loop sits beside Make a loop once there's a start. */
+.make-row > button { flex: 1; min-width: 0; min-height: 48px; }

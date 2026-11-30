@@ -266,7 +266,6 @@ $('unlock-form').addEventListener('submit', async (e) => {
 function setStart(start, { move = true } = {}) {
   state.start = start;
   state.coords = null;
-  $('start-hint').textContent = 'Drag the pin to fine-tune, or tap somewhere else on the map to move it.';
   $('start-chosen').textContent = start.label;
   $('start-chosen').hidden = false;
   render();
@@ -290,7 +289,6 @@ function goTo(place) {
     render();
     drawStart();
     map.setView([place.lat, place.lon], zoom);
-    $('start-hint').textContent = `Now tap the map where you want to start in ${place.label.split(',')[0]}.`;
   } else {
     setStart(place, { move: false });
     map.setView([place.lat, place.lon], 17);
@@ -956,8 +954,9 @@ function render() {
     $('share').textContent = open ? 'Close the loop to share' : canShareFiles ? 'Share GPX' : 'Download GPX';
   }
 
-  $('draw-own').hidden = !live || has;
-  $('draw-own').disabled = !state.start || state.busy;
+  // Appears once there's a start to draw from.
+  $('draw-own').hidden = !live || has || !state.start;
+  $('draw-own').disabled = state.busy;
 
   // Once there's a loop, the setup folds into one line.
   $('setup').hidden = has;
@@ -999,8 +998,8 @@ function render() {
   if (collapsed) {
     $('peek-loop').hidden = !has;
     $('peek-start').hidden = has;
-    $('peek-draw').hidden = !live;
-    $('peek-draw').disabled = !state.start || state.busy;
+    $('peek-draw').hidden = !live || !state.start;
+    $('peek-draw').disabled = state.busy;
     $('peek-make').disabled = $('make').disabled;
     $('peek-make').textContent = $('make').textContent;
     $('peek-edit').hidden = !live || !state.route;
