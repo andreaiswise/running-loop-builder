@@ -121,14 +121,15 @@ function arrowIcon(angle) {
 const crossingIcon = L.divIcon({ className: '', html: '<div class="crossing-icon">!</div>', iconSize: [20, 20], iconAnchor: [10, 10] });
 
 // The visible dot is 22px, but the touch area is 44px so a finger can grab it.
-// A red pushpin, like 📍. Drawn rather than the emoji itself, which looks
+// A pushpin, like 📍, in the app's neon pink (red already marks busy roads
+// on the map). Drawn rather than the emoji itself, which looks
 // different on every phone. Its needle tip is the exact start. The box
 // around it is a finger-sized area for dragging.
 const PIN_SVG =
   '<svg class="start-icon" viewBox="0 0 32 44" width="32" height="44" aria-hidden="true">' +
   '<ellipse cx="16" cy="42" rx="5" ry="2" fill="rgba(0,0,0,0.25)"/>' +
-  '<path d="M16 22 L16 41" stroke="#8a8f98" stroke-width="2.5" stroke-linecap="round"/>' +
-  '<circle cx="16" cy="12" r="11" fill="#e0322b" stroke="#9e1b16" stroke-width="1.5"/>' +
+  '<path d="M16 22 L16 41" stroke="#4a3a5e" stroke-width="2.5" stroke-linecap="round"/>' +
+  '<circle cx="16" cy="12" r="11" fill="#ff3fa4" stroke="#1a0d17" stroke-width="2"/>' +
   '<circle cx="12" cy="8" r="3.5" fill="#ffffff" fill-opacity="0.55"/>' +
   '</svg>';
 const startIcon = L.divIcon({ className: 'start-hit', html: PIN_SVG, iconSize: [44, 52], iconAnchor: [22, 50] });
