@@ -58,7 +58,13 @@ for (const miles of DISTANCES) {
         startSeed: seed,
         fetchImpl,
       });
-      variants.push({ miles: loop.miles, withinTolerance: loop.withinTolerance, quality: loop.quality, coords: loop.coords.map(round) });
+      // Road types and turns too, so the demo shows the same turn count,
+      // red and orange stretches, and flipping as a live loop.
+      variants.push({
+        miles: loop.miles, withinTolerance: loop.withinTolerance, quality: loop.quality,
+        coords: loop.coords.map(round), waytypes: loop.waytypes,
+        steps: loop.steps.map(({ type, name, way_points }) => ({ type, name, way_points })),
+      });
     } catch (err) {
       console.error(`  ${miles} mi, seed ${seed}: ${err.message}`);
     }
