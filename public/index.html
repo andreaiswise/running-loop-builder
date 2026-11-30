@@ -29,9 +29,10 @@
         <button type="button" class="secondary" id="peek-edit">Edit</button>
         <button type="button" class="primary" id="peek-share">Share GPX</button>
       </div>
+      <button type="button" class="primary" id="peek-confirm">Start here</button>
       <div class="row" id="peek-start">
-        <button type="button" class="secondary" id="peek-draw">Draw</button>
-        <button type="button" class="primary" id="peek-make">Make a loop</button>
+        <button type="button" class="secondary" id="peek-draw">Draw a loop</button>
+        <button type="button" class="primary" id="peek-make">Find a loop</button>
       </div>
     </div>
 
@@ -55,38 +56,53 @@
       <p class="error" id="unlock-error" hidden>That password didn't work.</p>
     </form>
 
+    <!-- Once there's a loop, the setup folds into one line. -->
     <div class="setup-summary" id="setup-summary" hidden>
       <p id="setup-line"></p>
       <button type="button" class="link" id="setup-change">Change</button>
     </div>
 
-    <div class="setup" id="setup">
-    <section class="field" id="start-field">
-      <span class="label">Start and finish</span>
-      <div class="start-real" id="start-real">
-        <form class="search" id="search-form" role="search">
-          <input id="search" type="search" placeholder="Town, neighborhood or place"
-            autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
-            role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
-        </form>
-        <ul class="results" id="results" role="listbox" hidden></ul>
-        <p class="start-chosen" id="start-chosen" hidden></p>
+    <!-- Screen 1: where you start (live only). -->
+    <section class="step" id="step-start">
+      <h2 class="ask">Where are you starting?</h2>
+      <form class="search" id="search-form" role="search">
+        <input id="search" type="search" placeholder="Search a town or address" aria-label="Start and finish"
+          autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
+          role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
+      </form>
+      <ul class="results" id="results" role="listbox" hidden></ul>
+      <p class="hint" id="start-hint">
+        <svg class="hint-tap" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 9a2 2 0 0 1 4 0v3"/><path d="M17 11a2 2 0 0 1 4 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.5L4 14a2 2 0 0 1 3-2.5l2 2"/></svg>
+        <svg class="hint-drag" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>
+        <span id="start-hint-text">Or tap anywhere on the map to drop a pin.</span>
+      </p>
+      <button type="button" class="primary" id="confirm-start" disabled>Start here</button>
+    </section>
+
+    <!-- Screen 2: how far, and find or draw. -->
+    <section class="step" id="step-loop" hidden>
+      <div class="start-line">
+        <p><svg class="mini-pin" viewBox="0 0 32 44" aria-hidden="true"><path d="M16 22 L16 41"/><circle cx="16" cy="12" r="11"/></svg><span id="start-line-text"></span></p>
+        <button type="button" class="link" id="change-start">Change</button>
       </div>
-      <p class="start-demo" id="start-demo">Pearl Street Mall, Boulder, CO</p>
+      <div class="want">
+        <span>I want a</span>
+        <input id="miles" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="3" aria-label="Miles" aria-describedby="miles-error">
+        <span>mile loop</span>
+      </div>
+      <p class="error" id="miles-error" hidden></p>
+      <div class="tiles">
+        <button type="button" class="tile" id="draw-own">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke" d="M4 20l4-1 11-11-3-3L5 16z"/></svg>
+          <span>Draw a loop</span>
+        </button>
+        <button type="button" class="tile tile-main" id="make">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="stroke wide" d="M3.5 20.5 L13.5 10.5"/><path class="fill" d="M17 2.5 L18.3 5.7 L21.5 7 L18.3 8.3 L17 11.5 L15.7 8.3 L12.5 7 L15.7 5.7 Z"/><path class="stroke thin" d="M7 3.5 v3 M5.5 5 h3 M20 14.5 v3 M18.5 16 h3"/></svg>
+          <span id="make-label">Find a loop</span>
+        </button>
+      </div>
+      <p class="error" id="make-error" hidden></p>
     </section>
-
-    <section class="distance">
-      <div class="bib"><input id="miles" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="3" aria-describedby="miles-error"></div>
-      <label class="label" for="miles">Miles</label>
-    </section>
-    <p class="error" id="miles-error" hidden></p>
-
-    <div class="row make-row">
-      <button type="button" class="secondary" id="draw-own" hidden>Draw a loop</button>
-      <button type="button" class="primary" id="make">Make a loop</button>
-    </div>
-    <p class="error" id="make-error" hidden></p>
-    </div>
 
     <section class="result" id="result" hidden>
       <div class="result-head">

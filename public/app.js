@@ -54,6 +54,8 @@ const state = {
   busy: false,
   collapsed: false, // panel hidden down to a slim bar
   townChosen: false, // picked a town in search, so the next step is tapping the map
+  town: null,         // that town's name, for "Starting at your pin, Boulder"
+  startConfirmed: false, // tapped Start here: on to screen 2
 };
 
 // ---------- map ----------
@@ -153,7 +155,8 @@ startPin.on('dragend', () => {
 });
 
 map.on('click', (e) => {
-  if (!state.password || state.coords || state.edit) return; // ignore taps while a loop is showing or being drawn
+  // Taps set the start only on screen 1, not while a loop shows or is drawn.
+  if (!state.password || state.coords || state.edit || state.startConfirmed) return;
   setStart({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Pin on the map' }, { move: map.getZoom() < STREET_LEVEL - 1 });
 });
 
@@ -163,6 +166,7 @@ const ZOOM = { region: 9, county: 11, localadmin: 13, locality: 13, borough: 13,
 function drawLoop({ fit = true } = {}) {
   layer.clearLayers();
   if (state.edit) return drawEditing();
+  if (!state.coords) return;
   const latlngs = state.coords.map(([lon, lat]) => [lat, lon]);
   L.polyline(latlngs, { color: '#ffffff', weight: 9, opacity: 0.9 }).addTo(layer);
   const line = L.polyline(latlngs, { color: '#5212d6', weight: 5 }).addTo(layer);
@@ -226,6 +230,7 @@ function lock() {
   state.password = null;
   state.start = null;
   state.coords = null;
+  state.startConfirmed = false;
   savePassword(null);
   layer.clearLayers();
   startPin.remove();
@@ -253,6 +258,8 @@ $('unlock-form').addEventListener('submit', async (e) => {
     state.coords = null;
     state.route = null;
     state.townChosen = false;
+    state.town = null;
+    state.startConfirmed = false;
     // Leave the Boulder demo: zoom out to the whole country, so the first
     // step is finding your own town.
     map.setView([39.5, -98.35], 4);
@@ -281,8 +288,6 @@ function showPoint(lat, lon, zoom) {
 function setStart(start, { move = true } = {}) {
   state.start = start;
   state.coords = null;
-  $('start-chosen').textContent = start.label;
-  $('start-chosen').hidden = false;
   render();
   drawStart();
   if (move) showPoint(start.lat, start.lon, Math.max(map.getZoom(), STREET_LEVEL));
@@ -301,6 +306,7 @@ function goTo(place) {
   if (zoom) {
     state.coords = null;
     state.townChosen = true;
+    state.town = place.label.split(',')[0];
     render();
     drawStart();
     map.setView([place.lat, place.lon], zoom);
@@ -415,7 +421,7 @@ async function makeLoop({ newSeed = false } = {}) {
   if (typedMiles == null) return;
   const btn = $('make');
   btn.disabled = true;
-  btn.textContent = 'Finding a loop…';
+  $('make-label').textContent = 'Finding a loop…';
   $('peek-make').disabled = true;
   $('peek-make').textContent = 'Finding a loop…';
   try {
@@ -468,7 +474,9 @@ async function makeLoop({ newSeed = false } = {}) {
     showError(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Make a loop';
+    $('make-label').textContent = 'Find a loop';
+    $('peek-make').disabled = false;
+    $('peek-make').textContent = 'Find a loop';
   }
 }
 
@@ -486,8 +494,8 @@ $('again').addEventListener('click', () => {
   makeLoop();
 });
 
-// "Change" on the one-line setup: clear the loop so the start pin and the
-// distance can be set again.
+// "Change" on a finished loop: back to screen 2, same start, to change the
+// distance or switch between finding and drawing.
 $('setup-change').addEventListener('click', () => {
   stopEditing();
   state.coords = null;
@@ -495,9 +503,29 @@ $('setup-change').addEventListener('click', () => {
   render();
   drawLoop();
   drawStart();
-  if (state.start) showPoint(state.start.lat, state.start.lon, STREET_LEVEL);
   $('panel').scrollTop = 0;
 });
+
+// "Change" on screen 2: back to screen 1 to move the start.
+$('change-start').addEventListener('click', () => {
+  state.startConfirmed = false;
+  render();
+  drawStart();
+  if (state.start) showPoint(state.start.lat, state.start.lon, Math.max(map.getZoom(), STREET_LEVEL));
+  $('panel').scrollTop = 0;
+});
+
+// Screen 1's "Start here": on to screen 2.
+function confirmStart() {
+  if (!state.start) return;
+  state.startConfirmed = true;
+  render();
+  drawStart();
+  $('panel').scrollTop = 0;
+}
+$('confirm-start').addEventListener('click', confirmStart);
+$('peek-confirm').addEventListener('click', confirmStart);
+
 
 $('flip').addEventListener('click', () => {
   if (!state.coords) return;
@@ -940,22 +968,50 @@ function qualityLine(q) {
   return parts.join(' · ');
 }
 
+const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+// How the start reads in a sentence: "your pin, Boulder", or the address
+// or place picked from search.
+function startName() {
+  if (!state.password) return 'Pearl Street Mall, Boulder';
+  const s = state.start;
+  if (!s) return 'your pin';
+  if (s.label === 'Pin on the map') return state.town ? `your pin, ${state.town}` : 'your pin';
+  return s.label.split(',').slice(0, 2).join(',');
+}
+
 function render() {
   const live = !!state.password;
-  $('lock-toggle').textContent = live ? 'Lock' : 'Unlock';
+  // Unlocked: a padlock icon to lock again. Demo: a plain "Unlock" link.
+  const lockBtn = $('lock-toggle');
+  if (lockBtn.dataset.live !== String(live)) {
+    lockBtn.dataset.live = String(live);
+    lockBtn.classList.toggle('icon', live);
+    lockBtn.innerHTML = live ? LOCK_ICON : 'Unlock';
+    lockBtn.setAttribute('aria-label', live ? 'Lock' : 'Unlock');
+  }
   $('demo-note').hidden = live;
-  $('start-real').hidden = !live;
-  $('start-demo').hidden = live;
-  const needStart = live && !state.start;
-  $('make').textContent = needStart ? 'Set a start to make a loop' : 'Make a loop';
-  $('make').disabled = needStart;
 
   const has = !!state.coords;
+  // Which screen: 1 where you start, 2 how far and find or draw, or the loop.
+  const screen = has ? 'loop' : live && !state.startConfirmed ? 'start' : 'how';
+  $('step-start').hidden = screen !== 'start';
+  $('step-loop').hidden = screen !== 'how';
+  $('confirm-start').disabled = !state.start;
+  $('start-hint').classList.toggle('pinned', !!state.start);
+  $('start-hint-text').textContent = state.start
+    ? 'Drag the pin to adjust. Your loop starts and finishes here.'
+    : 'Or tap anywhere on the map to drop a pin.';
+  $('start-line-text').textContent = `Starting at ${startName()}`;
+  $('change-start').hidden = !live;
+  $('draw-own').hidden = !live;
+  $('draw-own').disabled = state.busy;
   $('result').hidden = !has;
   map.getContainer().classList.toggle('picking', live && !has);
   if (has) {
     $('result-miles').textContent = state.miles.toFixed(2);
-    $('result-dir').textContent = direction(state.coords);
+    const dir = direction(state.coords);
+    $('result-dir').textContent = dir[0].toUpperCase() + dir.slice(1);
     $('result-warn').hidden = state.withinTolerance;
     if (!state.withinTolerance && state.requestedMiles) {
       const off = Math.abs(state.miles - state.requestedMiles).toFixed(2);
@@ -970,7 +1026,7 @@ function render() {
       $('result-warn').textContent = `${off} mi ${way} your ${state.requestedMiles} mi target.`;
     }
     if (open) {
-      $('result-dir').textContent = 'not a loop yet';
+      $('result-dir').textContent = 'Not a loop yet';
       $('result-warn').hidden = false;
       $('result-warn').textContent = "The loop isn't complete. Draw from one open end to the other to close it.";
     }
@@ -984,17 +1040,11 @@ function render() {
     $('share').textContent = open ? 'Close the loop to share' : canShareFiles ? 'Share GPX' : 'Download GPX';
   }
 
-  // Appears once there's a start to draw from.
-  $('draw-own').hidden = !live || has || !state.start;
-  $('draw-own').disabled = state.busy;
-
   // Once there's a loop, the setup folds into one line.
-  $('setup').hidden = has;
   $('setup-summary').hidden = !has;
   if (has) {
-    const where = live ? 'Pin on the map' : 'Boulder demo';
     const mi = state.requestedMiles ?? Number($('miles').value);
-    $('setup-line').textContent = `${where} · ${mi} mi`;
+    $('setup-line').textContent = `${mi}-mile loop from ${startName()}`;
   }
 
   // Editing: the panel steps aside and the tools float on the map.
@@ -1026,12 +1076,13 @@ function render() {
   $('grab').setAttribute('aria-expanded', String(!collapsed));
   $('grab').setAttribute('aria-label', collapsed ? 'Show the panel' : 'Hide the panel');
   if (collapsed) {
-    $('peek-loop').hidden = !has;
-    $('peek-start').hidden = has;
-    $('peek-draw').hidden = !live || !state.start;
+    $('peek-loop').hidden = screen !== 'loop';
+    $('peek-confirm').hidden = screen !== 'start';
+    $('peek-confirm').disabled = !state.start;
+    $('peek-start').hidden = screen !== 'how';
+    $('peek-draw').hidden = !live;
     $('peek-draw').disabled = state.busy;
     $('peek-make').disabled = $('make').disabled;
-    $('peek-make').textContent = $('make').textContent;
     $('peek-edit').hidden = !live || !state.route;
     $('peek-share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';
     if (has) {
@@ -1041,9 +1092,10 @@ function render() {
       const dir = document.createElement('span');
       dir.textContent = ` · ${direction(state.coords)}`;
       $('peek-line').append(strong, dir);
+    } else if (screen === 'start') {
+      $('peek-line').textContent = 'Where are you starting?';
     } else {
-      const from = !live ? 'from Boulder' : state.start ? 'from your pin' : '· no start yet';
-      $('peek-line').textContent = `${$('miles').value} mi loop ${from}`;
+      $('peek-line').textContent = `${$('miles').value}-mile loop from ${startName()}`;
     }
   }
 }
@@ -1057,10 +1109,9 @@ const START_STEPS = {
   3: 'Drag the pin to adjust',
 };
 function renderStartChip() {
-  const show = !!state.password && !state.coords && !state.edit;
+  const show = !!state.password && !state.startConfirmed && !state.coords && !state.edit;
   const step = state.start ? 3 : state.townChosen || map.getZoom() >= 12 ? 2 : 1;
   $('start-chip').hidden = !show;
-  $('search').classList.toggle('next', show && step === 1);
   if (!show) return;
   $('start-step').textContent = step;
   $('start-text').textContent = START_STEPS[step];

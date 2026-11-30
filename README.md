@@ -17,11 +17,12 @@ miles, and when I traveled I had to start over in a place I didn't know.
 
 ## How it works
 
-1. Pick a start: search for a town or landmark, then tap the map where
-   you want to start. Drag the pin to fine-tune. (Street-address search turned out to be unreliable, since
-   OpenStreetMap is missing many US house numbers, so the pin does the
-   precise part.)
-2. Pick a distance. The app lays out candidate loops in every compass
+1. Pick a start: search for a town or landmark, or just tap the map, then
+   drag the pin to fine-tune and tap **Start here**. (Street-address
+   search turned out to be unreliable, since OpenStreetMap is missing many
+   US house numbers, so the pin does the precise part.)
+2. Type a distance ("I want a 3.5 mile loop") and choose **Find a loop**
+   or **Draw a loop**. Finding a loop works like this: the app lays out candidate loops in every compass
    direction, moves each loop's corners onto residential streets (from
    OpenStreetMap, via the [Overpass API](https://overpass-api.de)), and
    asks [OpenRouteService](https://openrouteservice.org) for a walking
