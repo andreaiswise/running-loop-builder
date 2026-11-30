@@ -67,7 +67,7 @@ html, body { height: 100%; margin: 0; background: var(--violet); }
   touch-action: none;
 }
 .grab:active:not(:disabled) { transform: none; filter: none; }
-.grab span { display: block; margin: 0 auto; width: 44px; height: 5px; background: var(--edge); }
+.grab span { display: block; margin: 0 auto; width: 44px; height: 5px; background: var(--pink); }
 
 .peek { display: flex; flex-direction: column; gap: 10px; }
 .peek-line { margin: 0; font-family: var(--cond); font-weight: 700; font-size: 20px; text-transform: uppercase; color: var(--muted); }
@@ -286,7 +286,7 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 }
 .tour-bar { display: flex; gap: 4px; }
 .tour-bar span { flex: 1; height: 5px; background: var(--field); }
-.tour-bar span.done { background: var(--lime); }
+.tour-bar span.done { background: var(--pink); }
 .tour-title { font-size: 38px; line-height: 0.95; outline: none; padding-bottom: 0.05em; }
 .tour-text { margin: 0; font-size: 17px; font-weight: 500; line-height: 1.4; color: var(--muted); }
 .tour .row > button { flex: 1; }
@@ -431,5 +431,5 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
   font-family: var(--cond); font-weight: 800; font-size: 24px; letter-spacing: 0.03em; text-transform: uppercase;
 }
 .about-links a span { flex: 1; }
-.about-links svg { width: 20px; height: 20px; fill: none; stroke: var(--lime); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.about-links svg { width: 26px; height: 26px; fill: none; stroke: var(--pink); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
 .about-links a:focus-visible, .button-link:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
