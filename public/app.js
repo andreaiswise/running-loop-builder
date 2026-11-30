@@ -6,6 +6,7 @@ import { direction, reverseLoop, haversine } from './lib/geo.js';
 import { toGpx } from './lib/gpx.js';
 import { flipRoute, summarize } from './lib/legs.js';
 import { trimSpurs } from './lib/spurs.js';
+import { straightenHops } from './lib/hops.js';
 import { densify, erase, openEnds, gaps, connect, totalMiles, finishedLoop } from './lib/pieces.js';
 
 // Map imagery. OpenStreetMap's own tiles are fine for light personal use;
@@ -394,6 +395,16 @@ async function makeLoop({ newSeed = false } = {}) {
     state.route = data.waytypes
       ? { coords: data.coords, waytypes: data.waytypes, steps: data.steps || [], crossings: data.quality?.crossings ?? null }
       : null;
+    // Saved demo loops predate sidestep folding; clean them up here.
+    if (state.route) {
+      const clean = straightenHops(state.route);
+      if (clean.straightened) {
+        state.route = clean;
+        state.coords = clean.coords;
+        state.quality = summarize(clean);
+        data = { ...data, miles: state.quality.miles };
+      }
+    }
     state.edited = false;
     state.miles = data.miles;
     state.withinTolerance = data.withinTolerance !== false;
@@ -505,7 +516,7 @@ function applyEdit(next) {
   state.edit = next;
   const finished = finishedLoop(next, state.start ? [state.start.lon, state.start.lat] : next.pieces[0].coords[0]);
   if (finished) {
-    state.route = trimSpurs(finished);
+    state.route = straightenHops(trimSpurs(finished));
     state.coords = state.route.coords;
     state.quality = summarize(state.route);
     state.miles = state.quality.miles;
@@ -672,7 +683,7 @@ async function finishDraw(done) {
       await new Promise((ok) => setTimeout(ok, 20000));
       r = await post('/api/route', { points: route });
     }
-    const drawn = densify(trimSpurs(r));
+    const drawn = densify(straightenHops(trimSpurs(r)));
     const result = connect(state.edit, from, to, drawn);
     if (result.error) {
       $('edit-status').textContent = result.error;

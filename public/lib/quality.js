@@ -72,6 +72,19 @@ function cellsFor(a, b) {
   return keys;
 }
 
+// Angle between two segments, 0 to 90 degrees, ignoring direction.
+function angleBetween(p, q, a, b) {
+  const k = Math.cos((p[1] * Math.PI) / 180);
+  const h1 = Math.atan2((q[0] - p[0]) * k, q[1] - p[1]);
+  const h2 = Math.atan2((b[0] - a[0]) * k, b[1] - a[1]);
+  let d = Math.abs(h1 - h2) % Math.PI;
+  if (d > Math.PI / 2) d = Math.PI - d;
+  return (d * 180) / Math.PI;
+}
+// Running alongside a road and drifting over its center line (a straightened
+// sidestep does this) isn't crossing it. A real crossing cuts across.
+const MIN_CROSSING_ANGLE = 30;
+
 // Where the loop crosses any of the given roads (each a list of [lon, lat]).
 // Crossings within 40 m of each other count once, so a divided highway's
 // two carriageways are one crossing.
@@ -93,7 +106,7 @@ export function findCrossings(coords, roads) {
     const p = coords[i - 1], q = coords[i];
     for (const k of cellsFor(p, q)) {
       for (const [a, b] of grid.get(k) || []) {
-        if (segmentsCross(p, q, a, b)) {
+        if (segmentsCross(p, q, a, b) && angleBetween(p, q, a, b) >= MIN_CROSSING_ANGLE) {
           const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
           if (!hits.some((h) => haversine(h, mid) < 40)) hits.push(mid);
         }

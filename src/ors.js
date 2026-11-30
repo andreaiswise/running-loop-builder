@@ -9,6 +9,7 @@
 
 import { METERS_PER_MILE, lineLength } from '../public/lib/geo.js';
 import { trimSpurs } from '../public/lib/spurs.js';
+import { straightenHops } from '../public/lib/hops.js';
 import { splitState } from './states.js';
 import { analyze, qualityPenalty, isClean, findCrossings } from '../public/lib/quality.js';
 import { majorRoadsAround, residentialAround } from './overpass.js';
@@ -94,7 +95,7 @@ async function walkRoute({ apiKey, coordinates, roundTrip, fetchImpl }) {
 // A route through the given points in order, for editing a loop. Comes
 // with its own crossings check around the new stretch.
 export async function routeThrough({ apiKey, points, fetchImpl = fetch }) {
-  const route = await walkRoute({ apiKey, coordinates: points, fetchImpl });
+  const route = straightenHops(await walkRoute({ apiKey, coordinates: points, fetchImpl }));
   const lons = route.coords.map((c) => c[0]);
   const lats = route.coords.map((c) => c[1]);
   const center = [(Math.min(...lons) + Math.max(...lons)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
@@ -149,9 +150,10 @@ export async function findLoop({
     try {
       const routed = await walkRoute({ apiKey, coordinates: [start, ...pts, start], fetchImpl });
       // Cut out any spur where the route ran down a side street to touch a
-      // corner and came straight back, then measure what's left.
-      const route = trimSpurs(routed);
-      if (route.trimmed) route.meters = routed.meters * (lineLength(route.coords) / lineLength(routed.coords));
+      // corner and came straight back, fold away sidesteps between
+      // sidewalks, then measure what's left.
+      const route = straightenHops(trimSpurs(routed));
+      if (route.trimmed || route.straightened) route.meters = routed.meters * (lineLength(route.coords) / lineLength(routed.coords));
       const loop = { ...route, size, candidate: c.key, offBy: Math.abs(route.meters - target) };
       loop.quality = analyze(loop, roads);
       loop.score = score(loop);

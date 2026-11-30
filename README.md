@@ -40,11 +40,21 @@ miles, and when I traveled I had to start over in a place I didn't know.
      sometimes avoids a road that's fine, which is the safer mistake.
    - **Major roads:** each crossing of a highway or major road counts
      against it, using road data from the
-     [Overpass API](https://overpass-api.de).
+     [Overpass API](https://overpass-api.de). Running alongside a road
+     doesn't count as crossing it.
    - **No spurs:** when a route runs down a side street to touch a corner
      and comes straight back, including back up the other sidewalk, the
      spur is cut out before scoring. Other stretches you'd run twice count
      against a loop.
+   - **No pointless crossings:** OpenStreetMap often maps each sidewalk as
+     its own path, so the walking router switches sides of a street
+     whenever that's a few feet shorter, and jogs through crosswalks drawn
+     a little off the corner. A runner changes streets only where streets
+     meet (a trail entrance counts), and picks a side of the street as
+     they go. So any short stretch that turns one way and then the other
+     is folded into a straight line, or into one clean turn at the corner.
+     Without this, navigation apps read every sidestep as "turn left, turn
+     right." This runs on every route: generated, edited and drawn.
    - **Turns:** only real street-to-street turns count, not every hop
      between sidewalk segments and crosswalks. Past about two turns a mile,
      each extra turn costs more. The app also tries simpler loop shapes.
