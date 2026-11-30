@@ -946,15 +946,18 @@ $('grab').addEventListener('click', () => setCollapsed(!state.collapsed));
 {
   let startY = null;
   const panel = $('panel');
+  let fromHandle = false;
   panel.addEventListener('touchstart', (e) => {
-    // Swipes start on the handle, the slim bar, or the panel's top when it's scrolled to the top.
-    const onHandle = e.target.closest('#grab, #peek, .panel-head');
-    startY = onHandle && e.touches.length === 1 ? e.touches[0].clientY : null;
+    // Swipes start on the handle or the slim bar anytime, or on the panel's
+    // header when it's scrolled to the top.
+    fromHandle = !!e.target.closest('#grab, #peek');
+    const ok = fromHandle || (e.target.closest('.panel-head') && panel.scrollTop <= 0);
+    startY = ok && e.touches.length === 1 ? e.touches[0].clientY : null;
   }, { passive: true });
   panel.addEventListener('touchmove', (e) => {
     if (startY === null) return;
     const dy = e.touches[0].clientY - startY;
-    if (dy > 40 && panel.scrollTop <= 0) { startY = null; setCollapsed(true); }
+    if (dy > 40 && (fromHandle || panel.scrollTop <= 0)) { startY = null; setCollapsed(true); }
     else if (dy < -40) { startY = null; setCollapsed(false); }
   }, { passive: true });
   panel.addEventListener('touchend', () => { startY = null; }, { passive: true });

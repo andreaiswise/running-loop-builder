@@ -29,19 +29,22 @@ html, body { height: 100%; margin: 0; background: var(--ground); }
   background: var(--paper);
   border-radius: var(--radius) var(--radius) 0 0;
   box-shadow: 0 -6px 24px rgba(31, 42, 68, 0.18);
-  padding: 4px 18px calc(18px + env(safe-area-inset-bottom));
+  padding: 0 18px calc(18px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .panel-body { display: flex; flex-direction: column; gap: 14px; }
 
-/* Grab handle: tap or swipe to hide the panel down to a slim bar. */
+/* Grab handle: tap or swipe to hide the panel down to a slim bar. It
+   sticks to the top of the panel, so it's there however far you scroll. */
 .grab {
-  align-self: center; width: 72px; height: 26px; padding: 0;
-  background: none; border: 0; border-radius: 8px; flex: none;
+  position: sticky; top: 0; z-index: 2; flex: none;
+  align-self: stretch; margin: 0 -18px; height: 30px; padding: 4px 0 0;
+  background: var(--paper); border: 0; border-radius: 0;
   touch-action: none;
 }
+.grab:active:not(:disabled) { transform: none; filter: none; }
 .grab span { display: block; margin: 0 auto; width: 40px; height: 5px; border-radius: 3px; background: #c9cdc4; }
 .peek { display: flex; flex-direction: column; gap: 10px; }
 .peek-line { margin: 0; font-size: 1.05rem; }
