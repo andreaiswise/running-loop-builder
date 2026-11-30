@@ -1327,6 +1327,26 @@ $('tour-back').addEventListener('click', () => { if (tour.at > 0) showTour(tour.
 $('tour-skip').addEventListener('click', () => showTour('unlock'));
 $('tour-again').addEventListener('click', () => showTour(0));
 
+// ---------- About ----------
+
+// Full screen over everything; closing puts you back where you were.
+let aboutFrom = null;
+function openAbout(e) {
+  aboutFrom = e?.currentTarget || document.activeElement;
+  $('about').hidden = false;
+  $('about').scrollTop = 0;
+  $('about-close').focus();
+}
+function closeAbout() {
+  $('about').hidden = true;
+  aboutFrom?.focus?.();
+}
+for (const b of document.querySelectorAll('.about-open')) b.addEventListener('click', openAbout);
+$('about-close').addEventListener('click', closeAbout);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('about').hidden) closeAbout();
+});
+
 render();
 if (!state.password) {
   let seen = false;

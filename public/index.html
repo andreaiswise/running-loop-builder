@@ -39,6 +39,7 @@
     <div class="panel-body" id="panel-body">
     <header class="panel-head">
       <h1>Loop Builder</h1>
+      <button type="button" class="link about-open">About</button>
       <button class="link" id="lock-toggle" type="button">Unlock</button>
     </header>
 
@@ -116,6 +117,10 @@
   <!-- Without the password: a short tour of what the app does, over a saved
        loop in Boulder, then the unlock screen. -->
   <section class="tour" id="tour" hidden>
+    <div class="tour-head">
+      <p class="tour-brand">Loop Builder</p>
+      <button type="button" class="link about-open">About</button>
+    </div>
     <div class="tour-step" id="tour-step">
       <div class="tour-top">
         <p class="tour-eyebrow" id="tour-count"></p>
@@ -132,18 +137,40 @@
     <form class="tour-unlock" id="unlock-form" hidden>
       <p class="tour-eyebrow">Ready to run</p>
       <h1 class="tour-title" id="unlock-title" tabindex="-1">Have the password?</h1>
-      <p class="tour-text">Loop Builder is a personal project. Unlock it to make loops anywhere.</p>
+      <p class="tour-text">Loop Builder is a personal project by Andrea Wise. Want to try it? Ask me for the password on LinkedIn.</p>
       <label for="password">Password</label>
       <div class="row">
         <input id="password" type="password" autocomplete="current-password" required>
         <button type="submit" class="primary">Unlock</button>
       </div>
       <p class="error" id="unlock-error" hidden>That password didn't work.</p>
+      <a class="secondary button-link" href="https://www.linkedin.com/in/andrealswise" target="_blank" rel="noopener">Ask on LinkedIn<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
       <div class="tour-links">
         <button type="button" class="link" id="tour-again">Watch the tour again</button>
-        <a href="https://github.com/andreaiswise/running-loop-builder" target="_blank" rel="noopener">See the code on GitHub</a>
       </div>
     </form>
+  </section>
+
+  <!-- About: who made this and where to find her. Over everything, from the
+       header on any screen, locked or not. -->
+  <section class="about" id="about" role="dialog" aria-modal="true" aria-labelledby="about-title" hidden>
+    <div class="about-inner">
+      <div class="about-top">
+        <p class="tour-brand">Loop Builder</p>
+        <button type="button" class="about-close" id="about-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <h2 class="about-title" id="about-title">About</h2>
+      <p>Loop Builder was built by me, Andrea Wise, a creative producer, while training for my first marathon after getting laid off from my tech job.</p>
+      <p>Tons of services let you draw a route, but I wanted to find routes based on the distance in my training plan, whether traveling or running at home.</p>
+      <p>Drop me a line on LinkedIn for the password to try it out.</p>
+      <nav class="about-links" aria-label="Andrea Wise elsewhere">
+          <a href="https://github.com/andreaiswise/running-loop-builder" target="_blank" rel="noopener"><span>GitHub</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+          <a href="https://www.andreawise.com" target="_blank" rel="noopener"><span>Portfolio</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+          <a href="https://www.linkedin.com/in/andrealswise" target="_blank" rel="noopener"><span>LinkedIn</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+          <a href="https://strava.app.link/i237m8rDu8b" target="_blank" rel="noopener"><span>Strava</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+          <a href="https://chasingsplits.substack.com" target="_blank" rel="noopener"><span>Substack</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></a>
+      </nav>
+    </div>
   </section>
 
   <!-- What the tour points at on the map: a chip, or a copy of the loop's
