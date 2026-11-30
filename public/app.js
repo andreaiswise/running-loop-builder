@@ -1192,7 +1192,7 @@ const TOUR = [
   },
   {
     title: 'Take it with you',
-    text: 'Share the route to your running app as a GPX file. RunGo’s free app reads out every turn.',
+    text: 'Save the GPX to use it in your running app.',
     show: 'file',
   },
 ];
