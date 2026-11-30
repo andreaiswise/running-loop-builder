@@ -378,6 +378,8 @@ async function makeLoop({ newSeed = false } = {}) {
   const btn = $('make');
   btn.disabled = true;
   btn.textContent = 'Finding a loop…';
+  $('peek-make').disabled = true;
+  $('peek-make').textContent = 'Finding a loop…';
   try {
     let data;
     if (!state.password) {
