@@ -925,8 +925,6 @@ function qualityLine(q) {
 
 function render() {
   const live = !!state.password;
-  $('mode-badge').textContent = live ? 'Unlocked' : 'Demo';
-  $('mode-badge').classList.toggle('live', live);
   $('lock-toggle').textContent = live ? 'Lock' : 'Unlock';
   $('demo-note').hidden = live;
   $('start-real').hidden = !live;
