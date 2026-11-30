@@ -1233,7 +1233,7 @@ async function showTour(at) {
   // Move focus to the new screen's title, except on first load.
   if (!first) $(unlock ? 'unlock-title' : 'tour-title').focus({ preventScroll: true });
   await loadTourLoop();
-  if (tour.at === at) drawTour({ fit: first || unlock });
+  if (tour.at === at) drawTour();
 }
 
 // The tour's map is a picture: no panning or zooming, so nothing looks
@@ -1263,7 +1263,7 @@ function tourChip(kind, text) {
   chip.hidden = false;
 }
 
-function drawTour({ fit = false } = {}) {
+function drawTour() {
   layer.clearLayers();
   startPin.remove();
   $('tour-chip').hidden = true;
@@ -1317,9 +1317,23 @@ function drawTour({ fit = false } = {}) {
   }
   const [lon, lat] = coords[0];
   L.marker([lat, lon], { icon: startIcon, keyboard: false, interactive: false }).addTo(layer);
-  if (fit) {
-    const bounds = L.latLngBounds(coords.map(toLatLng));
-    map.fitBounds(bounds, { ...panelPadding($('tour'), 150), animate: false });
+  // Fill the map above the card with the loop, clearing whatever floats at
+  // the top. In-between zoom levels let it fill the frame closely.
+  const top = !$('tour-card').hidden ? $('tour-card').getBoundingClientRect().bottom + 16
+    : !$('tour-chip').hidden ? $('tour-chip').getBoundingClientRect().bottom + 16
+    : 40;
+  map.options.zoomSnap = 0;
+  map.fitBounds(L.latLngBounds(coords.map(toLatLng)), { ...panelPadding($('tour'), top), animate: false });
+  map.options.zoomSnap = 1;
+  // Just the pin: same zoom, but the pin in the middle of the open map.
+  if (show === 'pin') {
+    const size = map.getSize();
+    const wide = window.matchMedia('(min-width: 900px)').matches;
+    const card = $('tour').getBoundingClientRect();
+    const middle = wide
+      ? L.point((card.right + size.x) / 2, size.y / 2)
+      : L.point(size.x / 2, (top + card.top) / 2);
+    map.panBy(map.latLngToContainerPoint([lat, lon]).subtract(middle), { animate: false });
   }
 }
 
