@@ -91,8 +91,9 @@ miles, and when I traveled I had to start over in a place I didn't know.
    (An earlier version let you drag points on the route, which rerouted
    the stretches on both sides and often doubled back on itself. Erasing
    and redrawing turned out to be easier to control.)
-4. Share the GPX file to whatever you navigate with. On a phone it opens
-   the share sheet; on a computer it downloads. GPX is the standard route
+4. Tap **Save GPX** to take the route to whatever you navigate with. On a
+   phone it opens the share sheet, where you can save it to Files or send
+   it to an app; on a computer it downloads. GPX is the standard route
    format, so it works with apps like [RunGo](https://rungoapp.com),
    which reads out every turn, [Footpath](https://footpathapp.com),
    komoot and WorkOutDoors, and with Garmin and other GPS watches.

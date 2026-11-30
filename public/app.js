@@ -1047,7 +1047,7 @@ function render() {
     $('result-note').textContent = state.note;
     $('result-note').hidden = !state.note;
     $('share').disabled = open;
-    $('share').textContent = open ? 'Close the loop to share' : canShareFiles ? 'Share GPX' : 'Download GPX';
+    $('share').textContent = open ? 'Close the loop to save' : 'Save GPX';
   }
 
   // Once there's a loop, the setup folds into one line.
@@ -1094,7 +1094,7 @@ function render() {
     $('peek-draw').disabled = state.busy;
     $('peek-make').disabled = $('make').disabled;
     $('peek-edit').hidden = !live || !state.route;
-    $('peek-share').textContent = canShareFiles ? 'Share GPX' : 'Download GPX';
+    $('peek-share').textContent = 'Save GPX';
     if (has) {
       $('peek-line').innerHTML = '';
       const strong = document.createElement('strong');
