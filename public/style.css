@@ -68,7 +68,8 @@ html, body { height: 100%; margin: 0; background: var(--violet); }
   touch-action: none;
 }
 .grab:active:not(:disabled) { transform: none; filter: none; }
-.grab span { display: block; margin: 0 auto; width: 44px; height: 5px; background: var(--pink); }
+/* Grab handle: there when you look for it, quiet otherwise. */
+.grab span { display: block; margin: 0 auto; width: 44px; height: 5px; border-radius: 3px; background: #8a6be3; }
 
 .peek { display: flex; flex-direction: column; gap: 10px; }
 .peek-line { margin: 0; font-family: var(--cond); font-weight: 700; font-size: 20px; text-transform: uppercase; color: var(--muted); }
