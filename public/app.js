@@ -1216,6 +1216,7 @@ async function showTour(at) {
   const unlock = at === 'unlock';
   $('tour').hidden = false;
   document.body.classList.add('touring');
+  setMapStill(true);
   $('tour-step').hidden = unlock;
   $('unlock-form').hidden = !unlock;
   if (unlock) {
@@ -1235,9 +1236,17 @@ async function showTour(at) {
   if (tour.at === at) drawTour({ fit: first || unlock });
 }
 
+// The tour's map is a picture: no panning or zooming, so nothing looks
+// like it should respond to a finger and doesn't.
+const MAP_HANDLERS = ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'];
+function setMapStill(still) {
+  for (const h of MAP_HANDLERS) map[h]?.[still ? 'disable' : 'enable']();
+}
+
 function hideTour() {
   tour.at = null;
   document.body.classList.remove('touring');
+  setMapStill(false);
   $('tour').hidden = true;
   $('tour-chip').hidden = true;
   $('tour-card').hidden = true;
@@ -1249,12 +1258,6 @@ function tourChip(kind, text) {
   const chip = $('tour-chip');
   chip.className = `tour-chip ${kind}`;
   chip.textContent = '';
-  if (kind === 'start') {
-    const n = document.createElement('span');
-    n.className = 'step';
-    n.textContent = '3';
-    chip.append(n);
-  }
   if (kind === 'file') chip.insertAdjacentHTML('afterbegin', TOUR_FILE_ICON);
   chip.append(text);
   chip.hidden = false;
@@ -1282,7 +1285,7 @@ function drawTour({ fit = false } = {}) {
 
   const show = tour.at === 'unlock' ? 'loop' : TOUR[tour.at].show;
   if (show === 'pin') {
-    tourChip('start', 'Drag the pin to adjust');
+    // Just the pin.
   } else if (show === 'flipped') {
     const flipped = reverseLoop(coords);
     line(flipped);

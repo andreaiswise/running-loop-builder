@@ -310,7 +310,6 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
   box-shadow: 0 6px 18px rgba(26, 13, 23, 0.35); pointer-events: none;
 }
 .tour-chip[hidden] { display: none; }
-.tour-chip.start { padding-left: 8px; }
 .tour-chip.open { background: var(--pink); color: var(--ink); }
 .tour-chip.file {
   background: #fff; color: var(--ink); padding: 10px 14px;
@@ -395,11 +394,6 @@ button { transition: transform 80ms ease-out, filter 80ms ease-out; }
 /* Collapsed bar */
 #peek-confirm { width: 100%; }
 #peek-start > button { flex: 1; }
-.tour-chip .step {
-  flex: none; width: 28px; height: 28px; border-radius: 2px;
-  background: var(--lime); color: var(--ink);
-  display: flex; align-items: center; justify-content: center;
-}
 /* The tour's map is an illustration: no zoom buttons in the way. */
 .touring .leaflet-control-zoom { display: none; }
 /* Smallest phones: the pink ring says "tap" on its own. */
