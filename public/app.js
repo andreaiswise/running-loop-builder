@@ -813,7 +813,7 @@ function qualityLine(q) {
   }
   if (q.questionableMiles >= 0.05) parts.push(`${q.questionableMiles.toFixed(2)} mi on paths or tracks (dashed orange)`);
   if (q.repeatedMiles >= 0.1) parts.push(`${q.repeatedMiles.toFixed(2)} mi run twice`);
-  if (q.noSidewalkMiles >= 0.05) parts.push(`${q.noSidewalkMiles.toFixed(2)} mi on busy roads with no mapped sidewalk (red)`);
+  if (q.noSidewalkMiles >= 0.05) parts.push(`${q.noSidewalkMiles.toFixed(2)} mi on busy roads (red): check for sidewalks`);
   return parts.join(' · ');
 }
 

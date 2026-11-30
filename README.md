@@ -65,7 +65,7 @@ miles, and when I traveled I had to start over in a place I didn't know.
      each extra turn costs more. The app also tries simpler loop shapes.
 
    The result shows the turn count and crossings. Any remaining stretch on
-   a busy road without a mapped sidewalk shows in red, and tracks or paths
+   a busy road where the map shows no sidewalk is in red, to check, and tracks or paths
    in dashed orange.
 3. The loop appears on a map with arrows showing which way you'll run.
    Flip it to change direction, for example to get a hill early or late.
