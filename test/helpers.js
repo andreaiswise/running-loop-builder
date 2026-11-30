@@ -31,9 +31,10 @@ export function fakeLoop(home, lengthMeters, steps = 120) {
 //   typeAt(lon, lat) way type for each point (3 = street, 2 = busy road, 5 = track)
 //   roads            major roads for Overpass ([[lon, lat], ...] each)
 //   residential      residential street centers for Overpass ([lon, lat] each)
+//   sidewalkRoads    busier roads OpenStreetMap tags with sidewalks ([[lon, lat], ...] each)
 export function fakeFetch({
   distanceFactor = 1, typeAt = () => 3, roads = [], residential = [], failWith, rejectQuiet = false, failOverpass = false,
-  spurs = false,
+  spurs = false, sidewalkRoads = [],
 } = {}) {
   const calls = [];
   const overpassCalls = [];
@@ -44,7 +45,10 @@ export function fakeFetch({
       if (failOverpass) throw new Error('overpass down');
       const elements = ql.includes('residential')
         ? residential.map(([lon, lat], id) => ({ type: 'way', id, center: { lon, lat } }))
-        : roads.map((r) => ({ geometry: r.map(([lon, lat]) => ({ lon, lat })) }));
+        : [
+            ...roads.map((r) => ({ geometry: r.map(([lon, lat]) => ({ lon, lat })) })),
+            ...sidewalkRoads.map((r) => ({ tags: { highway: 'tertiary', sidewalk: 'both' }, geometry: r.map(([lon, lat]) => ({ lon, lat })) })),
+          ];
       return { ok: true, json: async () => ({ elements }) };
     }
     const body = JSON.parse(init.body);

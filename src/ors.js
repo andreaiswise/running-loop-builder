@@ -11,8 +11,8 @@ import { METERS_PER_MILE, lineLength } from '../public/lib/geo.js';
 import { trimSpurs } from '../public/lib/spurs.js';
 import { straightenHops } from '../public/lib/hops.js';
 import { splitState } from './states.js';
-import { analyze, qualityPenalty, isClean, findCrossings } from '../public/lib/quality.js';
-import { majorRoadsAround, residentialAround } from './overpass.js';
+import { analyze, qualityPenalty, isClean, findCrossings, markSidewalks } from '../public/lib/quality.js';
+import { roadsAround, residentialAround } from './overpass.js';
 import { SHAPES, sizeFor, densityIndex, corners } from './generate.js';
 
 // OpenRouteService moved to api.heigit.org in November 2026; the old
@@ -103,8 +103,9 @@ export async function routeThrough({ apiKey, points, fetchImpl = fetch }) {
     (Math.max(...lons) - Math.min(...lons)) * 111320 * Math.cos((center[1] * Math.PI) / 180),
     (Math.max(...lats) - Math.min(...lats)) * 110540
   ) / 2;
-  const roads = await majorRoadsAround({ start: center, radiusMeters: halfDiagonal + 300, fetchImpl });
-  return { ...route, crossings: roads ? findCrossings(route.coords, roads) : null };
+  const roads = await roadsAround({ start: center, radiusMeters: halfDiagonal + 300, fetchImpl });
+  const marked = markSidewalks(route, roads?.sidewalked);
+  return { ...marked, crossings: roads ? findCrossings(route.coords, roads.major) : null };
 }
 
 export async function findLoop({
@@ -123,7 +124,7 @@ export async function findLoop({
 
   // Road data, in parallel. Either can fail; loops still work without it.
   const [roads, residential] = await Promise.all([
-    checkCrossings ? majorRoadsAround({ start, radiusMeters: reach, fetchImpl }) : null,
+    checkCrossings ? roadsAround({ start, radiusMeters: reach, fetchImpl }) : null,
     residentialAround({ start, radiusMeters: reach, fetchImpl }),
   ]);
   const index = densityIndex(residential);
@@ -152,10 +153,11 @@ export async function findLoop({
       // Cut out any spur where the route ran down a side street to touch a
       // corner and came straight back, fold away sidesteps between
       // sidewalks, then measure what's left.
-      const route = straightenHops(trimSpurs(routed));
+      // Busier roads tagged with sidewalks don't count as "no sidewalk".
+      const route = markSidewalks(straightenHops(trimSpurs(routed)), roads?.sidewalked);
       if (route.trimmed || route.straightened) route.meters = routed.meters * (lineLength(route.coords) / lineLength(routed.coords));
       const loop = { ...route, size, candidate: c.key, offBy: Math.abs(route.meters - target) };
-      loop.quality = analyze(loop, roads);
+      loop.quality = analyze(loop, roads?.major);
       loop.score = score(loop);
       c.tries.push(loop);
       if (!best || loop.score < best.score) best = loop;

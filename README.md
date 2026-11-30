@@ -35,9 +35,14 @@ miles, and when I traveled I had to start over in a place I didn't know.
      count heavily against a loop. OpenStreetMap often marks private lanes
      as ordinary paths, and an early test loop sent me across a farm.
    - **Busy roads without sidewalks:** running along a state, county or
-     through road counts heavily against a loop unless OpenStreetMap maps
-     a sidewalk beside it. Map data misses some real sidewalks, so this
+     through road counts heavily against a loop unless OpenStreetMap shows
+     a sidewalk beside it, either drawn as its own path or recorded as a
+     tag on the road ("sidewalk=both"). Many roads only have the tag, and
+     an earlier version that didn't read it marked a road with real
+     sidewalks as unsafe. Map data still misses some sidewalks, so this
      sometimes avoids a road that's fine, which is the safer mistake.
+     Anyone can add a missing sidewalk to OpenStreetMap, for example with
+     the free StreetComplete app.
    - **Major roads:** each crossing of a highway or major road counts
      against it, using road data from the
      [Overpass API](https://overpass-api.de). Running alongside a road

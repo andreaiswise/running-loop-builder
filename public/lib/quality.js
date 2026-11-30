@@ -21,6 +21,11 @@ const QUESTIONABLE = new Set([WAYTYPE.UNKNOWN, WAYTYPE.PATH, WAYTYPE.TRACK, WAYT
 // a stretch on one of these road types usually means no mapped sidewalk.
 const NEEDS_SIDEWALK = new Set([WAYTYPE.STATE_ROAD, WAYTYPE.ROAD]);
 
+// The same two road types, on a stretch where OpenStreetMap tags the road as
+// having sidewalks (see markSidewalks). Our own codes, past OpenRouteService's.
+export const WITH_SIDEWALK = 100;
+const isStateRoad = (type) => type === WAYTYPE.STATE_ROAD || type === WAYTYPE.STATE_ROAD + WITH_SIDEWALK;
+
 // Instruction type 6 is "straight".
 // https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/instruction-types
 const NOT_A_TURN = new Set([6]); // straight on, e.g. a street that changes name
@@ -155,7 +160,7 @@ export function analyze({ coords, waytypes = [], steps = [] }, majorRoads) {
       noSidewalk.push([from, to]);
       noSidewalkMeters += m;
     }
-    if (type === WAYTYPE.STATE_ROAD) stateRoadMeters += m;
+    if (isStateRoad(type)) stateRoadMeters += m; // busy either way
   }
   return {
     miles: metersBetween(coords, 0, coords.length - 1) / METERS_PER_MILE,
@@ -196,4 +201,64 @@ export function isClean(q) {
     (q.repeatedMiles || 0) < 0.15 &&
     q.turns <= easyTurns(q)
   );
+}
+
+// ---------- sidewalks the map tags but doesn't draw ----------
+
+// Many busier roads have sidewalks that OpenStreetMap records only as a tag
+// on the road ("sidewalk=both"), not as paths of their own. The router then
+// runs the loop down the road itself, and its road type alone would mark the
+// stretch "no sidewalk". Here, each stretch of such a road type that runs
+// along a road tagged with sidewalks gets WITH_SIDEWALK added to its type.
+// sidewalked: [[lon, lat], ...] lines of the tagged roads.
+const NEAR = 20; // meters from a tagged road's center line
+const ALONG = 35; // degrees: running the same way as the road
+export function markSidewalks(route, sidewalked) {
+  if (!sidewalked?.length || !route.waytypes?.length) return route;
+  const { coords } = route;
+  const lat0 = coords[0][1];
+  const k = Math.cos((lat0 * Math.PI) / 180);
+  const xy = ([lon, lat]) => [lon * 111320 * k, lat * 110540];
+  // Grid of the tagged roads' segments, 100 m cells.
+  const G = 100, grid = new Map();
+  for (const line of sidewalked) {
+    for (let i = 1; i < line.length; i++) {
+      const a = xy(line[i - 1]), b = xy(line[i]);
+      for (let x = Math.floor((Math.min(a[0], b[0]) - NEAR) / G); x <= Math.floor((Math.max(a[0], b[0]) + NEAR) / G); x++) {
+        for (let y = Math.floor((Math.min(a[1], b[1]) - NEAR) / G); y <= Math.floor((Math.max(a[1], b[1]) + NEAR) / G); y++) {
+          const key = `${x},${y}`;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push([a, b]);
+        }
+      }
+    }
+  }
+  const angle = (p, q, a, b) => {
+    let d = Math.abs(Math.atan2(q[1] - p[1], q[0] - p[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])) % Math.PI;
+    if (d > Math.PI / 2) d = Math.PI - d;
+    return (d * 180) / Math.PI;
+  };
+  const dist = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const along = (i) => {
+    const p = xy(coords[i]), q = xy(coords[i + 1]);
+    if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.5) return true;
+    const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const cell = grid.get(`${Math.floor(mid[0] / G)},${Math.floor(mid[1] / G)}`) || [];
+    return cell.some(([a, b]) => dist(mid, a, b) <= NEAR && angle(p, q, a, b) <= ALONG);
+  };
+  const out = [];
+  const push = (f, t, type) => {
+    const last = out.at(-1);
+    if (last && last[2] === type && last[1] === f) last[1] = t;
+    else out.push([f, t, type]);
+  };
+  for (const [from, to, type] of route.waytypes) {
+    if (!NEEDS_SIDEWALK.has(type)) { push(from, to, type); continue; }
+    for (let i = from; i < to; i++) push(i, i + 1, along(i) ? type + WITH_SIDEWALK : type);
+  }
+  return { ...route, waytypes: out };
 }
