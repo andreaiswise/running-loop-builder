@@ -1,5 +1,5 @@
 // POST /api/loop
-// Header: x-password: <SITE_PASSWORD>
+// Header: x-password: <SITE_PASSWORD> (optional once daily limits are set up)
 // Body:   { "lat": 40.0176, "lon": -105.2797, "miles": 6 }
 //
 // Returns one loop that starts and ends at that point. The start point
@@ -7,7 +7,8 @@
 // is never stored.
 
 import { findLoop } from '../src/ors.js';
-import { passwordOk, jsonBody, noStore } from '../src/auth.js';
+import { jsonBody, noStore } from '../src/auth.js';
+import { gate } from '../src/limits.js';
 
 const MIN_MILES = 0.5;
 const MAX_MILES = 26.2;
@@ -15,7 +16,6 @@ const MAX_MILES = 26.2;
 export default async function handler(req, res) {
   noStore(res);
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
-  if (!passwordOk(req)) return res.status(401).json({ error: 'Wrong password' });
   if (!process.env.ORS_API_KEY) return res.status(500).json({ error: 'Server is missing ORS_API_KEY' });
 
   const { lat, lon, miles, seed } = jsonBody(req);
@@ -26,6 +26,9 @@ export default async function handler(req, res) {
   if (!Number.isFinite(mi) || mi < MIN_MILES || mi > MAX_MILES) {
     return res.status(400).json({ error: `Distance must be ${MIN_MILES} to ${MAX_MILES} miles` });
   }
+
+  const pass = await gate(req, 'loop');
+  if (!pass.ok) return res.status(pass.status).json({ error: pass.error, limit: pass.limit });
 
   try {
     const loop = await findLoop({

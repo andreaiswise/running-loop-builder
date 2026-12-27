@@ -1,5 +1,5 @@
 // POST /api/roads
-// Header: x-password: <SITE_PASSWORD>
+// Header: x-password: <SITE_PASSWORD> (optional once daily limits are set up)
 // Body:   { "coords": [[lon, lat], ...], "waytypes": [[from, to, type], ...] }
 //
 // The crossings and sidewalk check for a loop you drew yourself. Strokes
@@ -8,14 +8,14 @@
 // warnings when the answer arrives. Returns { waytypes, crossings }.
 
 import { withRoadData } from '../src/ors.js';
-import { passwordOk, jsonBody, noStore } from '../src/auth.js';
+import { jsonBody, noStore } from '../src/auth.js';
+import { gate } from '../src/limits.js';
 
 const MAX_POINTS = 6000; // a marathon-length loop, densified every 15 m
 
 export default async function handler(req, res) {
   noStore(res);
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
-  if (!passwordOk(req)) return res.status(401).json({ error: 'Wrong password' });
 
   const { coords, waytypes } = jsonBody(req);
   const coordsOk =
@@ -26,6 +26,9 @@ export default async function handler(req, res) {
     Array.isArray(waytypes) && waytypes.length <= MAX_POINTS &&
     waytypes.every((w) => Array.isArray(w) && w.length === 3 && w.every(Number.isInteger) && w[0] >= 0 && w[1] <= last && w[0] <= w[1]);
   if (!coordsOk || !typesOk) return res.status(400).json({ error: `Send up to ${MAX_POINTS} coords as [lon, lat] with matching waytypes` });
+
+  const pass = await gate(req, 'roads');
+  if (!pass.ok) return res.status(pass.status).json({ error: pass.error, limit: pass.limit });
 
   const route = { coords: coords.map(([a, b]) => [Number(a), Number(b)]), waytypes };
   const checked = await withRoadData(route);

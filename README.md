@@ -100,14 +100,21 @@ miles, and when I traveled I had to start over in a place I didn't know.
    which reads out every turn, [Footpath](https://footpathapp.com),
    komoot and WorkOutDoors, and with Garmin and other GPS watches.
 
-## Tour, About and password
+## Tour, About and daily limits
 
-Anyone can open the site and take a six-screen tour of what it does, drawn
-over a loop in Boulder, CO that was saved ahead of time, so it costs
-nothing to serve. Making loops needs a password, which keeps strangers
-from using up the free routing quota. The unlock screen says who made it
-and how to ask for the password, and **About**, in the header on every
-screen, tells the story behind it with links to the code and to me.
+First-time visitors get a six-screen tour of what it does, drawn over a
+loop in Boulder, CO that was saved ahead of time, so it costs nothing to
+serve. **About**, in the header on every screen, tells the story behind it
+with links to the code and to me.
+
+Anyone can make loops, up to 10 a day each. The whole site also stops a
+little short of OpenRouteService's free daily quota, so one person, or a
+crowd, can't use it up. The counts live in a free Upstash Redis database
+that stores only a number per visitor per day, keyed by a scrambled
+stand-in for their IP address that changes daily, and every count expires
+after two days. The owner's password skips the limits. Without the
+database, the site needs the password to make loops, and the tour ends at
+an unlock screen.
 
 ## Privacy
 
@@ -116,6 +123,7 @@ screen, tells the story behind it with links to the code and to me.
 - The app stores no locations. Start points go to the server in the body
   of a request, not the URL, so they don't end up in server logs, and
   nothing is saved.
+- Daily limits store only counts, never routes, places or IP addresses.
 - The password is remembered only in your own browser.
 - The tour and screenshots use a public spot in Boulder.
 
@@ -149,13 +157,16 @@ Vercel account.
 ```bash
 npm test                    # runs offline
 npm run dev -- --fake       # site at localhost:3000 with made-up loops, password "test"
+npm run dev -- --fake --open  # the same, open to everyone with daily limits
 cp .env.example .env        # add your key and a password, then:
 npm run dev                 # real routing on your computer
 ```
 
 To put it online, import the repo into Vercel and add `ORS_API_KEY` and
 `SITE_PASSWORD` as environment variables. There's nothing to install and
-no build step.
+no build step. To open it to everyone with daily limits, add Upstash Redis
+from the Vercel Marketplace (Storage > Upstash > Redis, free plan) and
+connect it to the project; Vercel adds its keys for you.
 
 The tour draws on a loop saved in `public/demo/loop-3.5.json`. To remake
 the saved loops, add your OpenRouteService key as a repository secret named
@@ -173,10 +184,12 @@ light use. If your copy gets real traffic, switch `TILES` in
 - `public/` is the whole web app in plain HTML, CSS and JavaScript, with
   [Leaflet](https://leafletjs.com) for the map. It's installable as a
   progressive web app.
-- `api/` holds five small server functions: `loop` (make a loop), `route`
+- `api/` holds small server functions: `loop` (make a loop), `route`
   (snap a drawn stroke to streets), `roads` (check a drawn loop for busy
-  roads and sidewalks), `geocode` (address search) and `unlock` (check the
-  password). They keep the routing key off the page.
+  roads and sidewalks), `geocode` (address search), `status` (open to
+  everyone or password-only) and `unlock` (check the password). They keep
+  the routing key off the page, and `src/limits.js` counts each visitor's
+  daily use.
 - `public/lib/` holds code the server and the page share, for GPX files
   and loop geometry.
 

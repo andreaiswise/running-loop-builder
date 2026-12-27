@@ -2,6 +2,7 @@
 //
 //   npm run dev              real routing; needs ORS_API_KEY and SITE_PASSWORD in .env
 //   npm run dev -- --fake    made-up loops, no keys needed (password: test)
+//   add --open               open to everyone, with daily limits counted in memory
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -61,12 +62,18 @@ if (fake) {
   };
 }
 
+if (process.argv.includes('--open')) {
+  const { setStore, memoryStore } = await import('../src/limits.js');
+  setStore(memoryStore());
+}
+
 const handlers = {
   '/api/loop': (await import('../api/loop.js')).default,
   '/api/geocode': (await import('../api/geocode.js')).default,
   '/api/unlock': (await import('../api/unlock.js')).default,
   '/api/route': (await import('../api/route.js')).default,
   '/api/roads': (await import('../api/roads.js')).default,
+  '/api/status': (await import('../api/status.js')).default,
 };
 
 const TYPES = {

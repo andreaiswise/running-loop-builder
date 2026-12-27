@@ -1,7 +1,8 @@
 // Loop Builder web app.
-// Without the password, a short tour shows what it does over a saved loop.
-// With the password, it asks the server for real loops from wherever you
-// choose to start.
+// Once the server's daily limits are set up (src/limits.js), it's open to
+// everyone: first-time visitors get a short tour, then real loops from
+// wherever they start. Until then, the tour ends at a password screen.
+// The password also skips the daily limits.
 
 import { direction, reverseLoop, haversine, lineLength } from './lib/geo.js';
 import { toGpx } from './lib/gpx.js';
@@ -24,10 +25,12 @@ const TOUR_LOOP = '/demo/loop-3.5.json';
 const TOUR_SEEN_KEY = 'loop-builder-toured';
 
 const PASSWORD_KEY = 'loop-builder-password';
+const OPEN_KEY = 'loop-builder-open'; // last answer from /api/status, so the page starts in the right mode
 const $ = (id) => document.getElementById(id);
 
 const state = {
   password: readPassword(),
+  open: readOpen(),  // open to everyone, with daily limits
   start: null,       // { lat, lon, label }
   coords: null,      // current loop, [lon, lat] pairs, in the direction you'll run
   miles: null,
@@ -133,7 +136,7 @@ function drawStart() {
   layer.clearLayers();
   if (!state.start) return startPin.remove();
   startPin.setLatLng([state.start.lat, state.start.lon]).addTo(map);
-  startPin.dragging[state.password && !state.coords && !state.edit ? 'enable' : 'disable']();
+  startPin.dragging[live() && !state.coords && !state.edit ? 'enable' : 'disable']();
 }
 
 startPin.on('dragend', () => {
@@ -145,7 +148,7 @@ startPin.on('dragend', () => {
 
 map.on('click', (e) => {
   // Taps set the start only on screen 1, not while a loop shows or is drawn.
-  if (!state.password || state.coords || state.edit || state.startConfirmed) return;
+  if (!live() || touring() || state.coords || state.edit || state.startConfirmed) return;
   setStart({ lat: e.latlng.lat, lon: e.latlng.lng, label: 'Pin on the map' }, { move: map.getZoom() < STREET_LEVEL - 1 });
 });
 
@@ -174,7 +177,7 @@ function drawLoop({ fit = true } = {}) {
     L.marker([a.lat, a.lon], { icon: arrowIcon(a.angle), keyboard: false, interactive: false }).addTo(layer);
   }
   const [lon, lat] = state.coords[0];
-  if (state.password) {
+  if (live()) {
     startPin.setLatLng([lat, lon]).addTo(map);
     startPin.dragging.disable();
   } else {
@@ -194,12 +197,14 @@ async function post(path, body = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/api/unlock') {
+    setOpen(false); // the server is password-only again
     lock();
     throw new Error('The password stopped working, so Loop Builder locked again.');
   }
   if (!res.ok) {
     const err = new Error(data.error || `Something went wrong (${res.status})`);
     err.status = res.status;
+    err.limit = data.limit; // 'person' or 'site' when a daily limit was hit
     throw err;
   }
   return data;
@@ -209,6 +214,25 @@ async function post(path, body = {}) {
 
 function readPassword() {
   try { return localStorage.getItem(PASSWORD_KEY); } catch { return null; }
+}
+function readOpen() {
+  try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; }
+}
+function setOpen(open) {
+  state.open = open;
+  try { localStorage.setItem(OPEN_KEY, open ? '1' : '0'); } catch {}
+}
+// Real loops from anywhere: open to everyone, or unlocked with the password.
+function live() {
+  return !!state.password || state.open;
+}
+function touring() {
+  return document.body.classList.contains('touring');
+}
+// The owner's way to the password screen once the site is open: add
+// #owner to the address.
+function ownerLink() {
+  return location.hash === '#owner';
 }
 function savePassword(p) {
   try { p ? localStorage.setItem(PASSWORD_KEY, p) : localStorage.removeItem(PASSWORD_KEY); } catch {}
@@ -224,7 +248,8 @@ function lock() {
   layer.clearLayers();
   startPin.remove();
   render();
-  showTour('unlock');
+  if (state.open) enterApp();
+  else showTour('unlock');
 }
 
 $('lock-toggle').addEventListener('click', () => {
@@ -558,7 +583,7 @@ function startEditing() {
 // Draw a loop yourself, from the pin: the same tools as editing, starting
 // with nothing drawn.
 function startDrawing() {
-  if (!state.password || !state.start || state.coords) return;
+  if (!live() || !state.start || state.coords) return;
   const target = checkMiles();
   if (target == null) return;
   state.preEdit = editSnapshot();
@@ -809,7 +834,7 @@ async function finishDraw(done) {
     try {
       r = await post('/api/route', { points: route, roads: false });
     } catch (err) {
-      if (err.status !== 429) throw err;
+      if (err.status !== 429 || err.limit) throw err; // a daily limit won't clear in 20 seconds
       $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
       await new Promise((ok) => setTimeout(ok, 20000));
       r = await post('/api/route', { points: route, roads: false });
@@ -857,7 +882,7 @@ $('finish-start').addEventListener('click', async () => {
     try {
       r = await post('/api/route', { points: [from.point, to.point], avoid, roads: false });
     } catch (err) {
-      if (err.status !== 429) throw err;
+      if (err.status !== 429 || err.limit) throw err; // a daily limit won't clear in 20 seconds
       $('edit-status').textContent = 'Busy, trying again in 20 seconds…';
       await new Promise((ok) => setTimeout(ok, 20000));
       r = await post('/api/route', { points: [from.point, to.point], avoid, roads: false });
@@ -978,7 +1003,7 @@ const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11
 // How the start reads in a sentence: "your pin, Boulder", or the address
 // or place picked from search.
 function startName() {
-  if (!state.password) return 'Pearl Street Mall, Boulder';
+  if (!live()) return 'Pearl Street Mall, Boulder';
   const s = state.start;
   if (!s) return 'your pin';
   if (s.label === 'Pin on the map') return state.town ? `your pin, ${state.town}` : 'your pin';
@@ -986,16 +1011,18 @@ function startName() {
 }
 
 function render() {
-  const live = !!state.password;
+  const live = !!state.password || state.open;
   // Unlocked: a padlock icon to lock again. (Locked, the tour shows instead.)
+  // Open to everyone without the password: no button.
   const lockBtn = $('lock-toggle');
+  lockBtn.hidden = !state.password && state.open;
   if (lockBtn.dataset.live !== String(live)) {
     lockBtn.dataset.live = String(live);
     lockBtn.classList.toggle('icon', live);
     lockBtn.innerHTML = live ? LOCK_ICON : 'Unlock';
     lockBtn.setAttribute('aria-label', live ? 'Lock' : 'Unlock');
   }
-  $('tour').hidden = live;
+  if (live && !touring()) $('tour').hidden = true;
 
   const has = !!state.coords;
   // Which screen: 1 where you start, 2 how far and find or draw, or the loop.
@@ -1119,7 +1146,7 @@ const START_STEPS = {
   3: 'Drag the pin to adjust',
 };
 function renderStartChip() {
-  const show = !!state.password && !state.startConfirmed && !state.coords && !state.edit;
+  const show = live() && !touring() && !state.startConfirmed && !state.coords && !state.edit;
   const step = state.start ? 3 : state.townChosen || map.getZoom() >= 12 ? 2 : 1;
   $('start-chip').hidden = !show;
   if (!show) return;
@@ -1228,7 +1255,8 @@ async function showTour(at) {
     $('tour-title').textContent = step.title;
     $('tour-text').textContent = step.text;
     $('tour-back').hidden = at === 0;
-    $('tour-next').textContent = at === TOUR.length - 1 ? 'Unlock' : 'Next';
+    $('tour-next').textContent = at === TOUR.length - 1 ? (state.open ? 'Start' : 'Unlock') : 'Next';
+    $('tour-skip').textContent = state.open ? 'Skip' : 'Skip to unlock';
   }
   // Move focus to the new screen's title, except on first load.
   if (!first) $(unlock ? 'unlock-title' : 'tour-title').focus({ preventScroll: true });
@@ -1337,11 +1365,33 @@ function drawTour() {
   }
 }
 
+// Open to everyone, the tour ends in the app itself.
+function enterApp() {
+  try { localStorage.setItem(TOUR_SEEN_KEY, '1'); } catch {}
+  hideTour();
+  state.start = null;
+  state.coords = null;
+  state.route = null;
+  state.townChosen = false;
+  state.town = null;
+  state.startConfirmed = false;
+  layer.clearLayers();
+  startPin.remove();
+  map.setView([39.5, -98.35], 4);
+  render();
+  renderStartChip();
+}
+function tourDone() {
+  if (state.open) enterApp();
+  else showTour('unlock');
+}
+
 $('tour-next').addEventListener('click', () => {
-  showTour(tour.at === TOUR.length - 1 ? 'unlock' : tour.at + 1);
+  if (tour.at === TOUR.length - 1) tourDone();
+  else showTour(tour.at + 1);
 });
 $('tour-back').addEventListener('click', () => { if (tour.at > 0) showTour(tour.at - 1); });
-$('tour-skip').addEventListener('click', () => showTour('unlock'));
+$('tour-skip').addEventListener('click', tourDone);
 $('tour-again').addEventListener('click', () => showTour(0));
 
 // ---------- About ----------
@@ -1364,12 +1414,43 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('about').hidden) closeAbout();
 });
 
-render();
-if (!state.password) {
+// The tour for first-time visitors, or the password screen when the site
+// isn't open to everyone (or the owner came in through #owner).
+function startMode() {
   let seen = false;
   try { seen = localStorage.getItem(TOUR_SEEN_KEY) === '1'; } catch {}
-  showTour(seen ? 'unlock' : 0);
+  if (state.password) return;
+  if (!state.open) return showTour(seen ? 'unlock' : 0);
+  if (ownerLink()) return showTour('unlock');
+  if (!seen) return showTour(0);
+  if (touring()) enterApp();
 }
+
+render();
+startMode();
+
+// Ask the server whether it's open to everyone, and switch if that changed
+// since last time.
+fetch('/api/status', { cache: 'no-store' })
+  .then((r) => r.json())
+  .then(({ open }) => {
+    if (!!open === state.open) return;
+    setOpen(!!open);
+    if (state.password) return render();
+    if (!open) {
+      stopEditing();
+      state.start = null;
+      state.coords = null;
+      layer.clearLayers();
+      startPin.remove();
+    }
+    render();
+    if (open && typeof tour.at === 'number') showTour(tour.at); // mid-tour: keep your place
+    else if (open) enterApp();
+    else startMode();
+  })
+  .catch(() => {});
+window.addEventListener('hashchange', () => { render(); startMode(); });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
